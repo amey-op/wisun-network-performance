@@ -1,9 +1,9 @@
-# Project Title
+# Performancs analysis of Wi-Sun Networks
 
 ### Team Details
-- Team Number: <Enter team number>
-- Team Name: <Enter team name>
-- Course/Module: <Enter course name>
+- Team Number: 12
+- Team Name: ILLUMINATI
+- Course/Module: esw
 
 ---
 
