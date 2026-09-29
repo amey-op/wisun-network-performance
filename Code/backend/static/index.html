@@ -1,0 +1,80 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Wi-SUN Live</title>
+<style>
+:root{--bg:#0f1419;--card:#182029;--fg:#e6e6e6;--mute:#8b98a5;--ok:#2ea043;--bad:#d1453b;--acc:#4c8dff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}
+header{padding:16px 24px;border-bottom:1px solid #2a323b;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+h1{font-size:18px;margin:0}main{padding:20px 24px;max-width:1100px;margin:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.card{background:var(--card);border-radius:10px;padding:16px}
+.pill{padding:3px 10px;border-radius:99px;font-size:12px;font-weight:700;color:#fff}
+.on{background:var(--ok)}.off{background:var(--bad)}.wait{background:#555}
+.role{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.ip{font:12px monospace;color:var(--mute);word-break:break-all;margin:4px 0 12px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.stats div{background:#111820;border-radius:6px;padding:8px}.stats b{display:block;font-size:18px}.stats span{font-size:11px;color:var(--mute)}
+canvas{width:100%;height:90px;display:block}
+table{width:100%;border-collapse:collapse;font:12px monospace}td,th{padding:3px 6px;text-align:left;border-bottom:1px solid #2a323b}
+.info{font-size:12px;color:var(--mute);margin:-6px 0 8px}.detail{margin:8px 0;columns:2;font:12px monospace}.detail div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #222c36;padding:2px 0;break-inside:avoid}.detail span{color:var(--mute)}.grid{grid-template-columns:repeat(auto-fit,minmax(420px,1fr))}
+.empty{color:var(--mute);padding:30px;text-align:center}
+</style>
+<header><h1>Wi-SUN Live Network <span style="color:var(--mute);font-weight:400" id=net></span></h1>
+<span>Backend <span id=be class="pill wait">…</span></span></header>
+<main>
+<div id=devs class=grid></div>
+<div class=card style="margin-top:14px"><b>Raw event log</b> <span class=role id=cnt></span>
+<table id=log></table></div>
+</main>
+<script>
+const $=id=>document.getElementById(id), f=(v,u='')=>v==null?'--':v+u;
+function spark(cv,h){
+  const dpr=devicePixelRatio||1,w=cv.clientWidth,ht=cv.clientHeight;cv.width=w*dpr;cv.height=ht*dpr;
+  const c=cv.getContext('2d');c.scale(dpr,dpr);c.clearRect(0,0,w,ht);
+  const v=h.map(p=>p.rtt_ms).filter(x=>x!=null);if(!h.length)return;
+  const max=Math.max(...v,10)*1.15,x=i=>i/(Math.max(h.length-1,1))*(w-4)+2,y=r=>ht-4-(r/max)*(ht-8);
+  c.strokeStyle='#4c8dff';c.lineWidth=1.5;c.beginPath();let pen=false;
+  h.forEach((p,i)=>{if(p.rtt_ms==null){pen=false;return}pen?c.lineTo(x(i),y(p.rtt_ms)):c.moveTo(x(i),y(p.rtt_ms));pen=true});c.stroke();
+  c.fillStyle='#d1453b';h.forEach((p,i)=>{if(p.rtt_ms==null)c.fillRect(x(i)-2,ht-8,4,8)});
+}
+async function tick(){
+  try{
+    const [n,s]=await Promise.all([fetch('/api/network').then(r=>r.json()),fetch('/api/connection-status').then(r=>r.json())]);
+    $('be').textContent='online';$('be').className='pill on';
+    const i=n.border_router_info;
+    $('net').textContent=i.network_name?`· ${i.network_name} · ${i.fan_version||''} · PAN ${i.panid||''} · domain ${i.domain||''} · chan plan ${i.chan_plan_id||''} · PHY ${i.phy_mode_id||''}`:'';
+    if(!n.devices.length){$('devs').innerHTML='<div class="card empty" style="grid-column:1/-1">No data yet — is <code>br_collector.py</code> running and wsbrd up?</div>'}
+    else{
+      const box=$('devs');
+      n.devices.forEach(d=>{
+        let el=document.getElementById('d'+d.ip);
+        if(!el){el=document.createElement('div');el.className='card';el.id='d'+d.ip;
+          el.innerHTML='<div style="display:flex;justify-content:space-between"><span class=role></span><span class=pill></span></div><div class=ip></div><div class=info></div><div class=stats></div><div class=detail></div><canvas></canvas><div class=role style="margin-top:4px">ping round-trip time (ms, blue line); red = no reply</div>';box.appendChild(el)}
+        el.querySelector('.role').textContent=d.role==='border_router'?'Border router':`Node · ${d.hops} hop${d.hops>1?'s':''} from BR`;
+        const p=el.querySelector('.pill');p.textContent=d.alive?'ONLINE':'NO REPLY';p.className='pill '+(d.alive?'on':'off');
+        el.querySelector('.ip').textContent=d.ip+(d.parent&&d.role==='node'?'  ← via '+d.parent:'');
+        const m=d.metrics||{},i=d.info||{};
+        el.querySelector('.info').textContent=[i.board,i.chip,i.device_type,i.stack_version&&'stack '+i.stack_version,i.MAC].filter(Boolean).join(' · ');
+        const top=d.role==='border_router'
+          ?[['joined nodes',f(m.joined_nodes)],['TX airtime',f(m.tx_duration_ms,' ms')],['duty-cycle level',f(m.duty_cycle_level)]]
+          :[['TX power',f(m.tx_power_dbm,' dBm')],['RSL uplink',f(m.rsl_dbm,' dBm')],['RSL downlink',f(m.rsl_adv_dbm,' dBm')],
+            ['RSSI',f(m.rssi_dbm,' dBm')],['LQI',f(m.lqi)],['ETX',f(m.etx)],
+            ['ping RTT',f(d.rtt_last_ms,' ms')],['ping loss',f(d.loss_pct,'%')],['MAC TX success',f(m.mac_tx_success_pct,'%')]];
+        el.querySelector('.stats').innerHTML=top.map(([k,v])=>`<div><b>${v}</b><span>${k}</span></div>`).join('');
+        const rows=d.role==='border_router'?[]:[['uptime',m.running],['connected for',m.connected],['parent',m.parent],['neighbors',m.neighbor_count],
+          ['MAC tx / rx',f(m.tx_count)+' / '+f(m.rx_count)],['MAC tx failed',m.tx_failed_count],['MAC retries',m.retry_count],
+          ['bytes tx / rx',f(m.tx_bytes)+' / '+f(m.rx_bytes)],['bcast tx / rx',f(m.bc_tx_count)+' / '+f(m.bc_rx_count)],
+          ['rx availability',f(m.rx_availability_percentage,'%')],['CCA fails',f(m.failed_cca_count)+'/'+f(m.cca_attempts_count)],
+          ['IP tx / rx',f(m.ip_tx_count)+' / '+f(m.ip_rx_count)],['IP rx drop',m.ip_rx_drop],['IP no-route',m.ip_no_route],
+          ['RPL parent tx fail',m.rpl_parent_tx_fail],['RPL repairs L/G',f(m.rpl_local_repair)+' / '+f(m.rpl_global_repair)],
+          ['node TX airtime',f(m.arib_tx_duration_ms,' ms')],['availability',f(m.availability,'%')],['ping avg / min / max',f(d.rtt_avg_ms)+' / '+f(d.rtt_min_ms)+' / '+f(d.rtt_max_ms)+' ms'],
+          ['ping replies',d.received+'/'+d.sent],['firmware',i.application]];
+        el.querySelector('.detail').innerHTML=rows.map(([k,v])=>`<div><span>${k}</span><b style="font-weight:400">${f(v)}</b></div>`).join('');
+        spark(el.querySelector('canvas'),d.history);
+      });
+    }
+    $('cnt').textContent=`${s.total_packets} events · ${s.packets_per_s_10s}/s`;
+    $('log').innerHTML='<tr><th>time<th>via<th>event</tr>'+s.log.slice(0,15).map(r=>`<tr><td>${r.t}<td>${r.channel}<td>${r.raw.replace(/</g,'&lt;')}`).join('');
+  }catch(e){$('be').textContent='unreachable';$('be').className='pill off'}
+}
+tick();setInterval(tick,2000);
+</script></html>
