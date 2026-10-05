@@ -5,6 +5,7 @@ import { Info, InfoProvider } from './Info';
 import OverviewPage from './OverviewPage';
 import GuidePage from './GuidePage';
 import Tour from './Tour';
+import { txBus } from './txBus';
 import CampusMap from './CampusMap';
 import SlideDecks from './SlideDecks';
 import { 
@@ -68,7 +69,6 @@ export default function App() {
   const [livePackets, setLivePackets] = useState([]);
   const [campusNodes, setCampusNodes] = useState([]);
   const [txAnalytics, setTxAnalytics] = useState(null);
-  const [presentationData, setPresentationData] = useState(null);
 
   // AI Optimizer State
   const [distance, setDistance] = useState(120);
@@ -77,8 +77,6 @@ export default function App() {
   const [prediction, setPrediction] = useState(null);
   const [loadingAi, setLoadingAi] = useState(false);
 
-  // Copy feedback
-  const [copiedCmd, setCopiedCmd] = useState(null);
 
   // Sync theme
   useEffect(() => {
@@ -105,19 +103,17 @@ export default function App() {
 
   const fetchInitialData = async () => {
     try {
-      const [statsRes, dataRes, nodesRes, txAnalyticsRes, presRes] = await Promise.all([
+      const [statsRes, dataRes, nodesRes, txAnalyticsRes] = await Promise.all([
         axios.get(`${API_BASE}/stats`).catch(() => ({ data: null })),
         axios.get(`${API_BASE}/data`).catch(() => ({ data: [] })),
         axios.get(`${API_BASE}/campus-nodes`).catch(() => ({ data: [] })),
-        axios.get(`${API_BASE}/tx-power-analytics`).catch(() => ({ data: null })),
-        axios.get(`${API_BASE}/presentation-data`).catch(() => ({ data: null }))
+        axios.get(`${API_BASE}/tx-power-analytics`).catch(() => ({ data: null }))
       ]);
 
       if (statsRes.data) setStats(statsRes.data);
       if (dataRes.data) setData(dataRes.data);
       if (nodesRes.data) setCampusNodes(nodesRes.data);
       if (txAnalyticsRes.data) setTxAnalytics(txAnalyticsRes.data);
-      if (presRes.data) setPresentationData(presRes.data);
     } catch (err) {
       console.error("Failed to load initial metrics", err);
     }
@@ -152,12 +148,6 @@ export default function App() {
 
   const toggleTheme = () => {
     setTheme(prev => prev === 'dark' ? 'light' : 'dark');
-  };
-
-  const copyToClipboard = (text) => {
-    navigator.clipboard.writeText(text);
-    setCopiedCmd(text);
-    setTimeout(() => setCopiedCmd(null), 2000);
   };
 
   const tooltipStyle = useMemo(() => ({
@@ -390,7 +380,7 @@ export default function App() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                   <span className="grade-badge grade-badge-c">C</span>
                   <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                    Grade C (&lt;85% PDR / High Flap): <strong>{stats?.grades?.C ?? 0}</strong> nodes
+                    Grade C (&lt;85% PDR): <strong>{stats?.grades?.C ?? 0}</strong> nodes
                   </span>
                 </div>
               </div>
@@ -462,74 +452,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Scatter Plot: Signal Propagation (RSL vs Distance) */}
-          <div className="panel">
-            <div className="panel-header">
-              <div className="panel-title">
-                <Wifi size={16} color="#f59e0b" />
-                <span>Empirical Path Loss: Received Signal Level (RSL) vs Distance</span>
-              </div>
-              <span className="panel-tag">2,500 MEASUREMENT SAMPLES</span>
-            </div>
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
-              Log-distance propagation model with receiver sensitivity threshold marked at -96 dBm.
-            </p>
-
-            <div style={{ height: '300px', width: '100%' }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <ScatterChart margin={{ top: 15, right: 20, bottom: 20, left: -10 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
-                  <XAxis 
-                    dataKey="distance_m" 
-                    name="Distance" 
-                    unit="m" 
-                    stroke="var(--text-muted)" 
-                    fontSize={12} 
-                    tickLine={false}
-                  />
-                  <YAxis 
-                    dataKey="rsl_dbm" 
-                    name="RSL" 
-                    unit="dBm" 
-                    stroke="var(--text-muted)" 
-                    fontSize={12} 
-                    domain={[-110, -40]} 
-                    tickLine={false}
-                  />
-                  <Tooltip contentStyle={tooltipStyle} />
-                  <Scatter 
-                    name="10 dBm Packets" 
-                    data={data.filter(d => d.tx_power_dbm === 10).slice(0, 150)} 
-                    fill="#10b981" 
-                    opacity={0.6} 
-                  />
-                  <Scatter 
-                    name="14 dBm Packets" 
-                    data={data.filter(d => d.tx_power_dbm === 14).slice(0, 150)} 
-                    fill="#3b82f6" 
-                    opacity={0.6} 
-                  />
-                  <Scatter 
-                    name="20 dBm Packets" 
-                    data={data.filter(d => d.tx_power_dbm === 20).slice(0, 150)} 
-                    fill="#f59e0b" 
-                    opacity={0.6} 
-                  />
-                </ScatterChart>
-              </ResponsiveContainer>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '2rem', fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '0.75rem' }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#10b981' }}></span> 10 dBm (35 mA Low Power)
-              </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#3b82f6' }}></span> 14 dBm (58 mA Goldilocks Medium)
-              </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#f59e0b' }}></span> 20 dBm (125 mA Peak Power)
-              </span>
-            </div>
-          </div>
         </div>
       )}
 
@@ -539,20 +461,6 @@ export default function App() {
       {/* TAB 3: TX POWER CHARACTERIZATION STUDIO */}
       {activeTab === 'tx-power-studio' && txAnalytics && (
         <div>
-          {/* Goldilocks Zone Concept Highlight */}
-          <div className="panel" style={{ borderLeft: '4px solid var(--accent-emerald)' }}>
-            <div className="panel-header">
-              <div className="panel-title">
-                <Sparkles size={18} color="var(--accent-emerald)" />
-                <span>The Wi-SUN "Goldilocks Zone" Rationale</span>
-              </div>
-              <span className="goldilocks-badge">TEAM ILLUMINATI RESEARCH DISCOVERY</span>
-            </div>
-            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-              {txAnalytics.summary.goldilocks_finding}
-            </p>
-          </div>
-
           <div className="grid-2col">
             {/* PDR Cliff vs Distance */}
             <div className="panel">
@@ -613,35 +521,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Topology Stability: Parent Changes vs Distance (Slide 2 Discovery) */}
-          <div className="panel">
-            <div className="panel-header">
-              <div className="panel-title">
-                <AlertTriangle size={16} color="#f43f5e" />
-                <span>Topology Stability: Parent Switches &amp; RF Co-Channel Interference</span>
-              </div>
-              <span className="panel-tag">SLIDE 2 FINDING: TALKING OVER EACH OTHER</span>
-            </div>
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
-              Notice how 20 dBm at short range causes high parent churn due to co-channel collisions, 10 dBm at long range flaps due to weak fade margin, while 14 dBm maintains rock-solid stability.
-            </p>
-
-            <div style={{ height: '260px', width: '100%' }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={txAnalytics.distance_comparison} margin={{ top: 10, right: 10, bottom: 0, left: -20 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
-                  <XAxis dataKey="distance_m" stroke="var(--text-muted)" fontSize={12} unit="m" tickLine={false} />
-                  <YAxis domain={[0, 6]} stroke="var(--text-muted)" fontSize={12} unit="/hr" tickLine={false} />
-                  <Tooltip contentStyle={tooltipStyle} />
-                  <Legend wrapperStyle={{ fontSize: '0.75rem', paddingTop: '10px' }} />
-                  <Line type="monotone" dataKey="churn_10dbm" stroke="#10b981" strokeWidth={2} name="Parent Churn @ 10 dBm (Dropout Risk)" dot={{ r: 3 }} />
-                  <Line type="monotone" dataKey="churn_14dbm" stroke="#3b82f6" strokeWidth={3} name="Parent Churn @ 14 dBm (Goldilocks Stable)" dot={{ r: 3 }} />
-                  <Line type="monotone" dataKey="churn_20dbm" stroke="#f43f5e" strokeWidth={2} strokeDasharray="4 4" name="Parent Churn @ 20 dBm (RF Contention Churn)" dot={{ r: 3 }} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
           {/* The Goldilocks Zone Matrix */}
           <div className="panel">
             <div className="panel-header">
@@ -657,13 +536,11 @@ export default function App() {
                 <thead>
                   <tr>
                     <th>Power Level</th>
-                    <th>Current Draw</th>
                     <th>Effective Reach</th>
                     <th>Reliability (PDR)</th>
                     <th>ETX Range</th>
-                    <th>Interference Contention</th>
-                    <th>Topology Stability</th>
-                    <th>Engineering Verdict</th>
+                    <th>Congestion &amp; Collisions</th>
+                    <th>Remarks</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -672,12 +549,10 @@ export default function App() {
                       <td style={{ fontWeight: 700, color: idx === 0 ? 'var(--accent-emerald)' : idx === 1 ? 'var(--accent-blue)' : 'var(--accent-amber)' }}>
                         {row.level}
                       </td>
-                      <td style={{ fontFamily: 'var(--font-mono)' }}>{row.current_ma} mA</td>
                       <td>{row.range_capacity}</td>
                       <td>{row.pdr_rating}</td>
                       <td style={{ fontFamily: 'var(--font-mono)' }}>{row.etx_rating}</td>
                       <td>{row.interference_impact}</td>
-                      <td>{row.topology_stability}</td>
                       <td style={{ fontWeight: 600, color: idx === 1 ? 'var(--accent-emerald)' : 'inherit' }}>{row.verdict}</td>
                     </tr>
                   ))}
@@ -854,9 +729,6 @@ export default function App() {
                     <div style={{ fontSize: '1.8rem', fontWeight: 800, color: 'var(--accent-blue)', marginTop: '0.25rem' }}>
                       {prediction.recommended_tx_power_dbm} dBm
                     </div>
-                    <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-                      Active Current: {prediction.current_draw_ma} mA
-                    </span>
                   </div>
 
                   <div className="stat-box">
@@ -880,10 +752,6 @@ export default function App() {
                     <div style={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--text-primary)' }}>{prediction.expected_rsl_dbm} dBm</div>
                   </div>
                   <div className="stat-box" style={{ padding: '0.6rem 0.8rem' }}>
-                    <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>FADE MARGIN</span>
-                    <div style={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--accent-emerald)' }}>+{prediction.fade_margin_db} dB</div>
-                  </div>
-                  <div className="stat-box" style={{ padding: '0.6rem 0.8rem' }}>
                     <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>PREDICTED ETX</span>
                     <div style={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--text-primary)' }}>{prediction.predicted_etx}</div>
                   </div>
@@ -891,35 +759,19 @@ export default function App() {
                     <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>ROUND-TRIP DELAY</span>
                     <div style={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--text-primary)' }}>{prediction.predicted_latency_ms} ms</div>
                   </div>
-                  <div className="stat-box" style={{ padding: '0.6rem 0.8rem' }}>
-                    <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>TOPOLOGY CHURN</span>
-                    <div style={{ fontWeight: 700, fontSize: '1.1rem', color: prediction.predicted_parent_changes <= 1 ? 'var(--accent-emerald)' : 'var(--accent-amber)' }}>
-                      {prediction.predicted_parent_changes} / hr
-                    </div>
-                  </div>
                 </div>
 
-                <div style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', borderRadius: '8px', padding: '0.85rem', marginBottom: '1rem', fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                  <strong style={{ color: 'var(--text-primary)', display: 'block', marginBottom: '0.25rem' }}>AI Decision Rationale:</strong>
-                  {prediction.goldilocks_reason}
-                </div>
-
-                {/* Silicon Labs CLI Command Box */}
-                <div>
-                  <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-                    Execute on Node CLI (Simplicity Studio Console):
-                  </span>
-                  <div className="cli-box">
-                    <span>{prediction.cli_command}</span>
-                    <button 
-                      className="copy-btn" 
-                      onClick={() => copyToClipboard(prediction.cli_command)}
-                    >
-                      {copiedCmd === prediction.cli_command ? <Check size={12} color="#10b981" /> : <Copy size={12} />}
-                      <span>{copiedCmd === prediction.cli_command ? "Copied" : "Copy CLI"}</span>
-                    </button>
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  className="gd-btn"
+                  style={{ width: '100%', padding: '0.75rem 1rem' }}
+                  onClick={() => { txBus.value = prediction.recommended_tx_power_dbm; go('overview', 'tx-control'); }}
+                >
+                  <Zap size={15} /> Apply {prediction.recommended_tx_power_dbm} dBm on the node…
+                </button>
+                <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.5rem' }}>
+                  Opens the Transmit power card on Live Telemetry with this value selected. You confirm before anything is sent.
+                </p>
               </div>
             )}
           </div>
@@ -941,10 +793,7 @@ export default function App() {
                       <th>Candidate Tx</th>
                       <th>Predicted PDR</th>
                       <th>Expected RSL</th>
-                      <th>Fade Margin</th>
                       <th>Predicted ETX</th>
-                      <th>Parent Flap</th>
-                      <th>Current Draw</th>
                       <th>Power Savings</th>
                       <th>Status</th>
                     </tr>
@@ -957,10 +806,7 @@ export default function App() {
                           {cand.pdr}%
                         </td>
                         <td style={{ fontFamily: 'var(--font-mono)' }}>{cand.rsl} dBm</td>
-                        <td style={{ fontFamily: 'var(--font-mono)' }}>{cand.fade_margin > 0 ? `+${cand.fade_margin}` : cand.fade_margin} dB</td>
                         <td style={{ fontFamily: 'var(--font-mono)' }}>{cand.etx}</td>
-                        <td style={{ fontFamily: 'var(--font-mono)' }}>{cand.churn} / hr</td>
-                        <td style={{ fontFamily: 'var(--font-mono)' }}>{cand.current_ma} mA</td>
                         <td style={{ color: 'var(--accent-emerald)' }}>{roundFloat(((125.0 - cand.current_ma) / 125.0) * 100, 1)}%</td>
                         <td>
                           {cand.tx_power === prediction.recommended_tx_power_dbm ? (
@@ -1021,179 +867,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Presentation 1: Performance Analysis */}
-          <div className="panel">
-            <div className="panel-header">
-              <div className="panel-title">
-                <FileText size={16} color="#2563eb" />
-                <span>Presentation 1: Performance Analysis in Wi-SUN Networks (13-08-2026)</span>
-              </div>
-              <span className="panel-tag">RESEARCH FOUNDATION</span>
-            </div>
-
-            <div className="grid-2col" style={{ marginTop: '0.75rem' }}>
-              <div className="slide-card">
-                <div className="slide-card-header">
-                  <span className="slide-num">SLIDE 2</span>
-                  <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>The Tx Power Trade-off</span>
-                </div>
-                <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                  "Tx Power" dictates how strongly the EFR32 radio transmits. Maximizing it extends range and packet delivery, but comes with critical trade-offs:
-                </p>
-                <ul style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', paddingLeft: '1.25rem', lineHeight: 1.6 }}>
-                  <li><strong style={{ color: 'var(--accent-rose)' }}>Drawbacks of High Power:</strong> Transmitting at maximum volume drains energy significantly (125mA vs 35mA), causes devices to talk over each other (interference), and forces the network into constant reconnections (topology instability/churn).</li>
-                  <li><strong style={{ color: 'var(--accent-blue)' }}>The Current Gap:</strong> Most field deployments rely on a "fixed" Tx power based largely on guesswork. There is a lack of real-world experimental data defining optimal settings for Wi-SUN Field Area Networks (FAN).</li>
-                </ul>
-              </div>
-
-              <div className="slide-card">
-                <div className="slide-card-header">
-                  <span className="slide-num">SLIDE 3</span>
-                  <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>Motivation &amp; The "Goldilocks Zone"</span>
-                </div>
-                <ul style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', paddingLeft: '1.25rem', lineHeight: 1.6 }}>
-                  <li><strong style={{ color: 'var(--accent-emerald)' }}>Finding the "Goldilocks Zone":</strong> Identify the optimum Tx power. The network must be loud enough to maintain high reliability, but quiet enough to preserve battery life and prevent signal interference.</li>
-                  <li><strong style={{ color: 'var(--text-primary)' }}>Understanding Network Behavior:</strong> Observe exactly how altering transmit power impacts overall network stability in a physical campus environment.</li>
-                  <li><strong style={{ color: 'var(--accent-blue)' }}>Routing Impact:</strong> How varying Tx power changes the way the network chooses paths to route data (RPL Rank &amp; Hop Count).</li>
-                </ul>
-              </div>
-            </div>
-
-            <div className="grid-2col" style={{ marginTop: '1.25rem' }}>
-              <div className="slide-card">
-                <div className="slide-card-header">
-                  <span className="slide-num">SLIDE 4</span>
-                  <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>Proposed Solution: Metrics Tracked</span>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginTop: '0.5rem' }}>
-                  <div style={{ background: 'var(--bg-surface)', padding: '0.65rem', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}>
-                    <div style={{ fontWeight: 700, fontSize: '0.78rem', color: 'var(--accent-blue)', marginBottom: '4px' }}>SIGNAL METRICS</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>• <strong>RSL:</strong> Received Signal Level (dBm)</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>• <strong>PDR:</strong> Packet Delivery Ratio (%)</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>• <strong>Latency &amp; ETX:</strong> Transmission Count &amp; delays</div>
-                  </div>
-                  <div style={{ background: 'var(--bg-surface)', padding: '0.65rem', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}>
-                    <div style={{ fontWeight: 700, fontSize: '0.78rem', color: 'var(--accent-emerald)', marginBottom: '4px' }}>ROUTING METRICS</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>• <strong>RPL Rank:</strong> Hop distance in DAG</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>• <strong>Hop Count:</strong> Jumps to Border Router</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>• <strong>Parent Changes:</strong> Topology stability</div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="slide-card">
-                <div className="slide-card-header">
-                  <span className="slide-num">SLIDE 5</span>
-                  <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>Plan of Action</span>
-                </div>
-                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '0.5rem' }}>
-                  <div><strong>1. Baseline:</strong> Measure standard out-of-the-box defaults.</div>
-                  <div><strong>2. Multi-Power Testing:</strong> Modify firmware to force Low (+10 dBm), Medium (+14 dBm), and Max (+20 dBm).</div>
-                  <div><strong>3. Campus Deploy:</strong> Deploy across short, medium, and long distances on IIIT Hyderabad campus.</div>
-                  <div><strong>4. Analyze &amp; Optimize:</strong> Statistical analysis &amp; Machine Learning to discover the optimum Tx power.</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Presentation 2: Progress Update & Border Router / Node Setup */}
-          <div className="panel">
-            <div className="panel-header">
-              <div className="panel-title">
-                <Terminal size={16} color="#10b981" />
-                <span>Presentation 2: Progress Update &amp; Hardware Implementation (03-09-2026)</span>
-              </div>
-              <span className="panel-tag">HARDWARE &amp; FAN 1.1 SETUP</span>
-            </div>
-
-            <div className="grid-2col" style={{ marginTop: '0.75rem' }}>
-              <div className="slide-card">
-                <div className="slide-card-header">
-                  <span className="slide-num">BORDER ROUTER</span>
-                  <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>Silicon Labs xG28 Explorer Kit</span>
-                </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                  Flashed with <strong>Wi-SUN SoC Border Router Project Example</strong> from Simplicity Studio. Provides the Wi-SUN FAN 1.1 mesh network and serves as the IPv6 / UDP server endpoint on port 1234.
-                </div>
-              </div>
-
-              <div className="slide-card">
-                <div className="slide-card-header">
-                  <span className="slide-num">ROUTER NODE</span>
-                  <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>xG28 Dual Band +20 dBm Radio Board</span>
-                </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                  Flashed with <strong>Wi-SUN CLI Example Project</strong> programmed on Wi-SUN Starter Kit. Configured via CLI, authenticates and joins the FAN 1.1 mesh, and transmits UDP telemetry to Border Router.
-                </div>
-              </div>
-            </div>
-
-            {/* Complete CLI Command Reference */}
-            <div style={{ marginTop: '1.25rem' }}>
-              <h4 style={{ fontSize: '0.88rem', fontWeight: 700, marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Terminal size={15} color="var(--accent-emerald)" />
-                <span>Simplicity Studio Console CLI Command Reference (Tested &amp; Verified)</span>
-              </h4>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                {[
-                  { cmd: "wisun get wisun", context: "Both Consoles", desc: "Inspect device Wi-SUN configuration state and operational network name." },
-                  { cmd: "wisun start_fan11", context: "Border Router", desc: "Launches the Field Area Network 1.1 on the xG28 Explorer Kit." },
-                  { cmd: "wisun join_fan11", context: "Node Console", desc: "Instructs node to scan for and authenticate to the FAN network. Reports assigned IPv6 upon joining." },
-                  { cmd: "wisun udp_server 1234", context: "Border Router", desc: "Opens a listening UDP socket on port 1234 to receive sensor and telemetry packets." },
-                  { cmd: "wisun get wisun.border_router", context: "Node Console", desc: "Retrieves the global IPv6 address of the Border Router root." },
-                  { cmd: "wisun udp_client <BR_IP> 1234", context: "Node Console", desc: "Connects node socket to UDP server on Border Router and transmits bidirectional packets." },
-                  { cmd: "wisun set_tx_power <dBm>", context: "Node Console", desc: "Sets transmit power (e.g. 10, 14, 20 dBm) to execute dynamic Adaptive Tx Power Control." }
-                ].map((item, idx) => (
-                  <div key={idx} className="cli-box" style={{ padding: '0.6rem 0.85rem' }}>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <strong style={{ color: '#10b981', fontSize: '0.84rem' }}>{item.cmd}</strong>
-                        <span style={{ fontSize: '0.68rem', color: 'var(--accent-blue)', background: 'rgba(37,99,235,0.1)', padding: '1px 6px', borderRaidus: '4px' }}>
-                          {item.context}
-                        </span>
-                      </div>
-                      <span style={{ fontSize: '0.72rem', color: '#a1a1aa' }}>{item.desc}</span>
-                    </div>
-                    <button 
-                      className="copy-btn"
-                      onClick={() => copyToClipboard(item.cmd)}
-                    >
-                      {copiedCmd === item.cmd ? <Check size={12} color="#10b981" /> : <Copy size={12} />}
-                      <span>{copiedCmd === item.cmd ? "Copied" : "Copy"}</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Project Milestones */}
-            <div style={{ marginTop: '1.5rem', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem' }}>
-              <div className="stat-box" style={{ borderLeft: '3px solid var(--accent-emerald)' }}>
-                <span style={{ fontSize: '0.7rem', color: 'var(--accent-emerald)', fontWeight: 700 }}>PHASE 1 (COMPLETED)</span>
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginTop: '0.25rem' }}>Software &amp; Toolchains</div>
-                <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.35rem' }}>
-                  Simplicity Studio v5, Simplicity SDK, toolchains, and driver trust configuration completed.
-                </p>
-              </div>
-
-              <div className="stat-box" style={{ borderLeft: '3px solid var(--accent-emerald)' }}>
-                <span style={{ fontSize: '0.7rem', color: 'var(--accent-emerald)', fontWeight: 700 }}>PHASE 2 (COMPLETED)</span>
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginTop: '0.25rem' }}>Border Router &amp; Node</div>
-                <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.35rem' }}>
-                  FAN 1.1 mesh verified, UDP sockets tested, bidirectional messaging confirmed.
-                </p>
-              </div>
-
-              <div className="stat-box" style={{ borderLeft: '3px solid var(--accent-blue)' }}>
-                <span style={{ fontSize: '0.7rem', color: 'var(--accent-blue)', fontWeight: 700 }}>PHASE 3 (ACTIVE)</span>
-                <div style={{ fontWeight: 700, fontSize: '0.88rem', marginTop: '0.25rem' }}>Web Server &amp; AI Optimizer</div>
-                <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.35rem' }}>
-                  Real-time React dashboard, campus deployment, and AI Adaptive Tx Power optimizer operational.
-                </p>
-              </div>
-            </div>
-          </div>
         </div>
       )}
     {tourOn && <Tour onNavigate={(t) => { setActiveTab(t); }} onClose={closeTour} />}

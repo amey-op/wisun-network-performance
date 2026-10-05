@@ -170,7 +170,6 @@ def predict_optimal_tx_power(distance: int, target_pdr: float, environment: str 
         "stability_desc": stability_desc,
         "stability_color": stability_color,
         "goldilocks_reason": goldilocks_reason,
-        "cli_command": f"wisun set_tx_power {best['tx_power']}",
         "all_candidates": candidates
     }
 

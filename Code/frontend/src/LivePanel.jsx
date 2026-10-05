@@ -6,6 +6,7 @@ import {
   Gauge, Loader2, Radio, RefreshCw, Router, Send, Server, SlidersHorizontal, Wifi, WifiOff, Zap,
 } from 'lucide-react';
 import { Info } from './Info';
+import { txBus } from './txBus';
 import './LivePanel.css';
 
 const API = 'http://127.0.0.1:8000/api';
@@ -118,11 +119,12 @@ function Tracker({ tr, now, onClose }) {
 function TxControl({ d, busy, onRequest }) {
   const cur = d.metrics?.tx_power_dbm;
   const [sel, setSel] = useState(null);
+  useEffect(() => { if (txBus.value != null) { setSel(txBus.value); txBus.value = null; } }, []);
   const value = sel ?? (cur != null ? Math.round(cur) : 14);
   const same = cur != null && Math.abs(cur - value) < 0.05;
   const disabled = busy || !d.alive || same;
   return (
-    <div className="lp-card" data-tour="tx-control">
+    <div className="lp-card lp-col" data-tour="tx-control">
       <div className="lp-panel-title"><Zap size={15} color="#a78bfa" /> Transmit power <Info term="tx_power" size={13} /></div>
       <p className="lp-help">Applies to the node&apos;s radio. The node saves the value, disconnects and rejoins the network to apply it.</p>
       <div className="lp-presets" role="group" aria-label="Tx power presets">
@@ -133,7 +135,7 @@ function TxControl({ d, busy, onRequest }) {
         ))}
       </div>
       <input className="lp-slider" type="range" min="0" max="20" step="1" value={value} onChange={(e) => setSel(Number(e.target.value))} disabled={busy} aria-label="Tx power dBm" />
-      <button className="lp-btn" disabled={disabled} onClick={() => onRequest(value)}>
+      <button className="lp-btn lp-push" disabled={disabled} onClick={() => onRequest(value)}>
         {busy ? <><Loader2 size={15} className="lp-spin" /> Reconnecting…</> : <><Send size={15} /> {same ? `Already at ${value} dBm` : `Apply ${value} dBm`}</>}
       </button>
       {!d.alive && !busy && <div className="lp-msg">Node is offline — Tx power can be changed once it is reachable.</div>}
@@ -170,10 +172,7 @@ function LinkGeometry({ d, onSaved }) {
 }
 
 /* ------------------------------------------------------------------ device card */
-function Row({ k, v, t }) { return <div className="lp-row"><span>{k}{t && <Info term={t} size={11} />}</span><span>{v}</span></div>; }
-
 function DeviceCard({ d, tracking }) {
-  const [more, setMore] = useState(false);
   const [copied, setCopied] = useState(false);
   const m = d.metrics || {}, i = d.info || {};
   const isBr = d.role === 'border_router';
@@ -186,7 +185,7 @@ function DeviceCard({ d, tracking }) {
       <div className="lp-stat-val">{value}{unit && value !== '—' && <small>{unit}</small>}</div><div className="lp-stat-sub">{sub || ' '}</div></div>
   );
   return (
-    <div className="lp-card">
+    <div className="lp-card lp-col">
       <div className="lp-card-head">
         <div className="lp-title">
           <div className={`lp-avatar ${isBr ? 'br' : ''}`}>{isBr ? <Router size={19} /> : <Cpu size={19} />}</div>
@@ -227,23 +226,6 @@ function DeviceCard({ d, tracking }) {
               </AreaChart>
             </ResponsiveContainer>
           </div>
-          <button className="lp-more-toggle" onClick={() => setMore(!more)} aria-expanded={more}>
-            {more ? <ChevronUp size={14} /> : <ChevronDown size={14} />} {more ? 'Hide' : 'Show'} all metrics
-          </button>
-          {more && (
-            <div className="lp-more">
-              <Row k="Uptime" t="uptime" v={fmt(m.running)} /><Row k="Connected for" t="connected_for" v={fmt(m.connected)} /><Row k="Parent" t="parent" v={fmt(m.parent)} />
-              <Row k="Neighbors" t="neighbors" v={fmt(m.neighbor_count)} /><Row k="Hops from BR" t="hops" v={d.hops} /><Row k="Authenticated" v={m.authenticated == null ? '—' : m.authenticated ? 'yes' : 'no'} />
-              <Row k="MAC tx / rx" t="mac_retries" v={`${fmt(m.tx_count)} / ${fmt(m.rx_count)}`} /><Row k="MAC failed / retries" t="mac_retries" v={`${fmt(m.tx_failed_count)} / ${fmt(m.retry_count)}`} />
-              <Row k="Bytes tx / rx" v={`${fmt(m.tx_bytes)} / ${fmt(m.rx_bytes)}`} /><Row k="Broadcast tx / rx" v={`${fmt(m.bc_tx_count)} / ${fmt(m.bc_rx_count)}`} />
-              <Row k="RX availability" t="availability" v={fmt(m.rx_availability_percentage, '%')} /><Row k="CCA fails" t="cca" v={`${fmt(m.failed_cca_count)} / ${fmt(m.cca_attempts_count)}`} />
-              <Row k="IP tx / rx" t="ip_stats" v={`${fmt(m.ip_tx_count)} / ${fmt(m.ip_rx_count)}`} /><Row k="IP drops / no-route" t="ip_stats" v={`${fmt(m.ip_rx_drop)} / ${fmt(m.ip_no_route)}`} />
-              <Row k="RPL parent tx fail" t="rpl" v={fmt(m.rpl_parent_tx_fail)} /><Row k="RPL repairs L / G" t="rpl" v={`${fmt(m.rpl_local_repair)} / ${fmt(m.rpl_global_repair)}`} />
-              <Row k="Node TX airtime" t="airtime" v={fmt(m.arib_tx_duration_ms, ' ms')} /><Row k="Availability" t="availability" v={fmt(m.availability, '%')} />
-              <Row k="Ping min / avg / max" t="rtt" v={`${fmt(d.rtt_min_ms, '', 0)} / ${fmt(d.rtt_avg_ms, '', 0)} / ${fmt(d.rtt_max_ms, '', 0)} ms`} /><Row k="Ping replies" t="ping_loss" v={`${d.received} / ${d.sent}`} />
-              <Row k="MAC address" v={fmt(i.MAC)} /><Row k="Firmware" v={fmt(i.application)} />
-            </div>
-          )}
         </>
       )}
     </div>
@@ -375,21 +357,22 @@ export default function LivePanel() {
       <ConnectionBanner net={net} conn={conn} err={err} tracking={tracking} />
       {!net && !err && <div className="lp-skel" />}
       {net && (
-        <div className="lp-grid">
-          <div className="lp-stack">
-            {tr && <Tracker tr={tr} now={now} onClose={() => setTr(null)} />}
-            {primary && <DeviceCard key={primary.ip} d={primary} tracking={tracking && tr.ip === primary.ip} />}
-            {nodes.slice(1).map((d) => <DeviceCard key={d.ip} d={d} tracking={tracking && tr.ip === d.ip} />)}
-            {br && <DeviceCard d={br} />}
-            {!devices.length && <div className="lp-card lp-empty">No devices yet — start <code>br_collector.py</code> next to a running wsbrd.</div>}
-          </div>
-          <div className="lp-stack">
+        <>
+          {tr && <Tracker tr={tr} now={now} onClose={() => setTr(null)} />}
+          <div className="lp-top">
+            <div className="lp-stack">
+              {primary && <DeviceCard key={primary.ip} d={primary} tracking={tracking && tr.ip === primary.ip} />}
+              {nodes.slice(1).map((d) => <DeviceCard key={d.ip} d={d} tracking={tracking && tr.ip === d.ip} />)}
+              {!devices.length && <div className="lp-card lp-empty">No devices yet — start <code>br_collector.py</code> next to a running wsbrd.</div>}
+            </div>
             {primary && <TxControl d={primary} busy={tracking} onRequest={(dbm) => setAsk({ ip: primary.ip, dbm })} />}
+          </div>
+          <div className="lp-trio">
             {primary && <LinkGeometry d={primary} onSaved={load} />}
             <Events events={net.events} />
             <Knowledge kb={kb} reload={load} />
           </div>
-        </div>
+        </>
       )}
       {ask && <ConfirmModal from={devices.find((d) => d.ip === ask.ip)?.metrics?.tx_power_dbm} to={ask.dbm} onCancel={() => setAsk(null)} onConfirm={() => start(ask.ip, ask.dbm)} />}
     </section>

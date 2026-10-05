@@ -203,7 +203,7 @@ export const GLOSSARY = {
   link_grade: {
     name: 'Link grade (A / B / C)', group: 'reliability',
     short: 'A quick label for link quality.',
-    plain: 'A = at least 95% delivery and ETX under 1.2. B = 85–95% delivery. C = below 85% or a very unstable link.',
+    plain: 'A = at least 95% delivery and ETX under 1.2. B = 85–95% delivery. C = below 85%.',
     related: ['pdr', 'etx'],
   },
   ai: {

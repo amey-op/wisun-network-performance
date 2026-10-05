@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { Crosshair, Layers, LocateFixed, MapPin, Pencil, Plus, Ruler, Satellite, Compass, Trash2, X, Check, Info as InfoIco } from 'lucide-react';
+import { Copy, Cpu, Router, Crosshair, Layers, LocateFixed, MapPin, Pencil, Plus, Ruler, Satellite, Compass, Trash2, X, Check, Info as InfoIco } from 'lucide-react';
 import { darkMapStyle, lightMapStyle } from './mapStyles';
 import { Info } from './Info';
 import './CampusMap.css';
@@ -29,7 +29,8 @@ function popupHtml(n) {
   return `<div style="font-family:'Plus Jakarta Sans',sans-serif;padding:4px 6px;min-width:210px;color:#0f172a;font-size:12.5px;line-height:1.5">
     <div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><b style="font-size:14px">${n.name}</b>
     <span style="color:${st};font-weight:700;font-size:11px;text-transform:uppercase">${n.status}</span></div>
-    <div style="color:#64748b;font-size:11.5px;margin-bottom:6px">${n.type === 'border_router' ? 'Border router' : 'Node'}${n.zone ? ' · ' + n.zone : ''}</div>
+    <div style="color:#64748b;font-size:11.5px">${n.type === 'border_router' ? 'Border router' : 'Node'}${n.zone ? ' · ' + n.zone : ''}</div>
+    <div style="font-family:monospace;font-size:11px;color:#334155;margin:2px 0 6px;word-break:break-all">${n.device_ip || 'no live device linked'}</div>
     ${n.live ? `<div style="background:#f1f5f9;border-radius:8px;padding:6px 8px;display:grid;grid-template-columns:1fr 1fr;gap:2px 12px">
       <span>Tx power</span><b>${f(n.tx_power_dbm, ' dBm')}</b><span>Signal</span><b>${f(n.rsl_dbm, ' dBm')}</b>
       <span>Delivery</span><b>${f(n.pdr_percent, '%')}</b><span>Tries/pkt</span><b>${f(n.etx)}</b>
@@ -176,46 +177,42 @@ export default function CampusMap({ theme }) {
         </div>
 
         <aside className="cm-side">
-          {freeDevices.length > 0 && (
-            <div className="cm-card">
-              <div className="cm-card-title"><LocateFixed size={14} /> Live devices not on the map</div>
-              {freeDevices.map((n) => (
-                <div className="cm-item" key={n.id}>
-                  <span className={`cm-dot ${n.status}`} />
-                  <div><b>{n.name}</b><small>{n.type === 'border_router' ? 'Border router' : 'Node'} · {n.status}</small></div>
-                  <button className="cm-mini primary" onClick={() => { setMode({ preset: n }); }}>Place on map</button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="cm-card">
-            <div className="cm-card-title"><MapPin size={14} /> On the map <span>{placedNodes.length}</span></div>
-            {!placedNodes.length && <p className="cm-muted">Nothing placed yet.</p>}
-            {placedNodes.map((n) => (
-              <div className="cm-item col" key={n.id}>
-                <div className="cm-row">
-                  <span className={`cm-dot ${n.type === 'border_router' ? 'br' : n.status}`} />
-                  <div className="grow"><b>{n.name}</b><small>{n.type === 'border_router' ? 'Border router' : 'Node'} · {n.status}{n.zone ? ` · ${n.zone}` : ''}</small></div>
-                  <button className="cm-icon" title="Show on map" onClick={() => locate(n)}><LocateFixed size={14} /></button>
-                  <button className="cm-icon" title="Edit name / details" onClick={() => setForm({ id: n.id, lat: n.lat, lng: n.lng, name: n.name, type: n.type, device_ip: n.device_ip || '', zone: n.zone || '' })}><Pencil size={14} /></button>
-                  {confirmDel === n.id
-                    ? <button className="cm-mini danger" onClick={() => del(n)}>Confirm delete</button>
-                    : <button className="cm-icon danger" title="Delete" onClick={() => setConfirmDel(n.id)}><Trash2 size={14} /></button>}
-                </div>
-                {confirmDel === n.id && <p className="cm-warn">{n.live ? 'This only removes the pin. The device stays on the Wi-SUN network and reappears under “not on the map”.' : 'This deletes the planned node.'} <button onClick={() => setConfirmDel(null)}>Keep</button></p>}
-                <div className="cm-meta">
-                  <span><Ruler size={12} /> {n.type === 'border_router' ? 'Gateway' : n.distance_m != null ? `${n.distance_m} m to border router` : brPlaced ? '—' : 'place the border router for distance'}</span>
-                  {n.live && n.type !== 'border_router' && <span>{f(n.tx_power_dbm, ' dBm')} · {f(n.rsl_dbm, ' dBm')}</span>}
-                </div>
-                {n.live && n.type !== 'border_router' && n.distance_m != null && n.distance_m > 0 && n.config_distance_m !== n.distance_m && (
-                  <button className="cm-mini" onClick={() => useForAi(n)} title="Tell the AI this node's distance to the border router">Use {n.distance_m} m as AI distance <Info term="distance" size={11} /></button>
-                )}
-                {n.live && n.type !== 'border_router' && n.config_distance_m === n.distance_m && n.distance_m > 0 && <small className="cm-ok"><Check size={11} /> AI is using this distance</small>}
+          {[['border_router', 'Border router'], ['node', 'Nodes']].map(([type, title]) => {
+            const group = nodes.filter((n) => n.type === type);
+            return (
+              <div className="cm-card" key={type}>
+                <div className="cm-card-title">{type === 'border_router' ? <Router size={14} /> : <Cpu size={14} />} {title} <span>{group.length}</span></div>
+                {!group.length && <p className="cm-muted">{type === 'border_router' ? 'No border router detected.' : 'No nodes yet. Nodes appear here when they join the network.'}</p>}
+                {group.map((n) => (
+                  <div className="cm-item col" key={n.id}>
+                    <div className="cm-row">
+                      <span className={`cm-dot ${type === 'border_router' ? 'br' : n.status}`} />
+                      <div className="grow"><b>{n.name}</b><small>{n.status}{n.zone ? ` · ${n.zone}` : ''}{n.placed ? '' : ' · not on map'}</small></div>
+                      {n.placed && <button className="cm-icon" title="Show on map" onClick={() => locate(n)}><LocateFixed size={14} /></button>}
+                      {n.placed && <button className="cm-icon" title="Edit" onClick={() => setForm({ id: n.id, lat: n.lat, lng: n.lng, name: n.name, type: n.type, device_ip: n.device_ip || '', zone: n.zone || '' })}><Pencil size={14} /></button>}
+                      {n.placed && (confirmDel === n.id
+                        ? <button className="cm-mini danger" onClick={() => del(n)}>Confirm</button>
+                        : <button className="cm-icon danger" title="Remove from map" onClick={() => setConfirmDel(n.id)}><Trash2 size={14} /></button>)}
+                    </div>
+                    {n.device_ip ? (
+                      <button className="cm-ip" title="Copy address" onClick={() => { navigator.clipboard?.writeText(n.device_ip); flash('Address copied'); }}>
+                        <span>IPv6</span><code>{n.device_ip}</code><Copy size={12} />
+                      </button>
+                    ) : <div className="cm-ip none"><span>IPv6</span><code>no live device linked (planned)</code></div>}
+                    {n.type === 'node' && n.live && <div className="cm-meta"><span>{n.hop_count} hop{n.hop_count === 1 ? '' : 's'} · via {n.parent_ip ? `…${n.parent_ip.slice(-9)}` : '—'}</span><span>{f(n.tx_power_dbm, ' dBm')} · {f(n.rsl_dbm, ' dBm')}</span></div>}
+                    {!n.placed && <button className="cm-mini primary" onClick={() => setMode({ preset: n })}><MapPin size={12} /> Place on map</button>}
+                    {confirmDel === n.id && <p className="cm-warn">{n.live ? 'Removes only the pin; the device stays on the network and returns to “not on map”.' : 'Deletes this planned node.'} <button onClick={() => setConfirmDel(null)}>Keep</button></p>}
+                    {n.placed && <div className="cm-meta"><span><Ruler size={12} /> {type === 'border_router' ? 'Gateway' : n.distance_m != null ? `${n.distance_m} m to border router` : brPlaced ? '—' : 'place the border router for distance'}</span></div>}
+                    {n.live && type === 'node' && n.distance_m != null && n.distance_m > 0 && n.config_distance_m !== n.distance_m && (
+                      <button className="cm-mini" onClick={() => useForAi(n)} title="Tell the AI this node's distance to the border router">Use {n.distance_m} m as AI distance <Info term="distance" size={11} /></button>
+                    )}
+                    {n.live && type === 'node' && n.config_distance_m === n.distance_m && n.distance_m > 0 && <small className="cm-ok"><Check size={11} /> AI is using this distance</small>}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          <p className="cm-tip"><InfoIco size={13} /> Drag a pin to move it — the new position is saved automatically.</p>
+            );
+          })}
+          <p className="cm-tip"><InfoIco size={13} /> Drag a pin to move it — it saves automatically.</p>
         </aside>
       </div>
 
@@ -224,6 +221,7 @@ export default function CampusMap({ theme }) {
           <div className="cm-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <h4>{form.id ? 'Edit node' : 'Add node to map'}</h4>
             <p className="cm-muted">{form.lat.toFixed(6)}, {form.lng.toFixed(6)}</p>
+            {form.device_ip && <p className="cm-muted" style={{ fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>{form.type === 'border_router' ? 'Border router' : 'Node'} · {form.device_ip}</p>}
             <label>Name<input autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Library rooftop" /></label>
             <label>Type
               <div className="cm-seg full"><button className={form.type === 'node' ? 'on' : ''} onClick={() => setForm({ ...form, type: 'node' })}>Node</button><button className={form.type === 'border_router' ? 'on' : ''} onClick={() => setForm({ ...form, type: 'border_router' })}>Border router</button></div>
@@ -244,12 +242,13 @@ export default function CampusMap({ theme }) {
         <div className="cm-card-title">Station ledger <span>{nodes.length}</span></div>
         <div className="cm-table">
           <table>
-            <thead><tr><th>Name</th><th>Type</th><th>Status</th><th>Tx power</th><th>Signal</th><th>Delivery</th><th>Tries/pkt</th><th>Hops</th><th>Distance</th></tr></thead>
+            <thead><tr><th>Name</th><th>Type</th><th>IPv6 address</th><th>Status</th><th>Tx power</th><th>Signal</th><th>Delivery</th><th>Tries/pkt</th><th>Hops</th><th>Distance</th></tr></thead>
             <tbody>
               {nodes.map((n) => (
                 <tr key={n.id}>
                   <td><b>{n.name}</b>{!n.placed && <small> · not on map</small>}</td>
                   <td>{n.type === 'border_router' ? 'Border router' : 'Node'}</td>
+                  <td style={{ fontFamily: 'var(--font-mono)', fontSize: '.72rem' }}>{n.device_ip || '—'}</td>
                   <td><span className={`cm-pill ${n.status}`}>{n.status}</span></td>
                   <td>{f(n.tx_power_dbm, ' dBm')}</td><td>{f(n.rsl_dbm, ' dBm')}</td><td>{f(n.pdr_percent, '%')}</td><td>{f(n.etx)}</td><td>{f(n.hop_count)}</td>
                   <td>{n.distance_m != null ? `${n.distance_m} m` : '—'}</td>

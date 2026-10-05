@@ -51,3 +51,7 @@
 .cm-pill { padding:.15rem .55rem; border-radius:99px; font-size:.66rem; font-weight:700; text-transform:uppercase; background:var(--bg-surface-elevated); color:var(--text-muted); }
 .cm-pill.online { color:var(--ok); background:rgba(16,185,129,.14); } .cm-pill.offline { color:var(--bad); background:rgba(244,63,94,.14); }
 @media (max-width:1000px) { .cm-grid { grid-template-columns:1fr; } .cm-mapwrap { height:460px; } }
+
+.cm-ip { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:.5rem; padding:.4rem .6rem; border-radius:9px; background:var(--bg-surface-elevated); border:1px solid var(--border-subtle); font-size:.7rem; color:var(--text-muted); }
+.cm-ip:hover { border-color:var(--accent-blue); } .cm-ip span { font-weight:700; letter-spacing:.06em; font-size:.62rem; text-transform:uppercase; flex:none; }
+.cm-ip code { font-family:var(--font-mono); font-size:.68rem; color:var(--text-primary); word-break:break-all; flex:1; } .cm-ip svg { flex:none; } .cm-ip.none { cursor:default; } .cm-ip.none:hover { border-color:var(--border-subtle); }

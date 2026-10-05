@@ -1,0 +1,53 @@
+[
+ {
+  "dir": "p1-2026-08-13",
+  "title": "Performance Analysis in Wi-SUN Networks",
+  "date": "13-08-2026",
+  "pdf": "Performance Analysis 13-08-2026.pdf",
+  "slides": [
+   "Title",
+   "Problem Statement",
+   "Motivation",
+   "Proposed Solution",
+   "Plan Of Action",
+   "Thank You"
+  ]
+ },
+ {
+  "dir": "p2-2026-09-03",
+  "title": "Progress Update",
+  "date": "03-09-2026",
+  "pdf": "Progress Update 03-09-2026.pdf",
+  "slides": [
+   "Title",
+   "Border Router And Node",
+   "Hardware Setup",
+   "Network Setup And Communication",
+   "Results And Observations",
+   "Setup photographs",
+   "Project Status",
+   "Timeline And Next Steps",
+   "Timeline And Next Steps",
+   "Thank You"
+  ]
+ },
+ {
+  "dir": "p3-2026-09-17",
+  "title": "Progress Update",
+  "date": "17-09-2026",
+  "pdf": "Progress Update 17-09-2026.pdf",
+  "slides": [
+   "Title",
+   "Hardware Progress",
+   "Circuit Diagrams & Components",
+   "Border Router And Node",
+   "Network Setup And Communication",
+   "Results And Observations",
+   "Setup photographs",
+   "Project Status",
+   "Timeline And Next Steps",
+   "Timeline And Next Steps",
+   "Thank You"
+  ]
+ }
+]

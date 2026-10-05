@@ -250,7 +250,7 @@ def get_tx_power_analytics():
                 "range_capacity": "< 100m (LOS)",
                 "pdr_rating": "High in LOS (>99%), Collapses in NLOS",
                 "etx_rating": "1.02 in LOS -> 3.2+ in NLOS",
-                "interference_impact": "Lowest RF footprint, zero co-channel contention",
+                "interference_impact": "Lowest RF footprint: minimal congestion, almost no collisions",
                 "topology_stability": "Flapping/drops if placed beyond 150m",
                 "verdict": "Best for Short-Range LOS Nodes (72% Energy Saved)"
             },
@@ -260,7 +260,7 @@ def get_tx_power_analytics():
                 "range_capacity": "Up to 220m (Balanced)",
                 "pdr_rating": "> 96% across campus corridors",
                 "etx_rating": "1.05 - 1.25 (Very Stable)",
-                "interference_impact": "Controlled RF envelope, low co-channel collision",
+                "interference_impact": "Controlled RF footprint: low congestion, few collisions",
                 "topology_stability": "Highest Stability (0-1 parent changes)",
                 "verdict": "Optimal Default for Campus Wi-SUN Mesh (53.6% Energy Saved)"
             },
@@ -270,7 +270,7 @@ def get_tx_power_analytics():
                 "range_capacity": "> 300m (Penetrating)",
                 "pdr_rating": "High reach (>92%), slight saturation at near range",
                 "etx_rating": "1.10 - 1.40",
-                "interference_impact": "High RF noise floor; devices talk over each other",
+                "interference_impact": "Higher congestion: more collisions as devices talk over each other",
                 "topology_stability": "High Parent Flapping (2.5 - 5.0 switches/hr)",
                 "verdict": "Reserve Exclusively for Deep Concrete Penetration"
             }
@@ -281,88 +281,6 @@ def get_tx_power_analytics():
             {"power": "20 dBm", "current_ma": 125.0, "power_mw": 412.5, "efficiency": "High Power (Long/NLOS)", "savings_pct": 0.0}
         ]
     }
-
-@app.get("/api/presentation-data")
-def get_presentation_data():
-    return {
-        "team": {
-            "team_number": 12,
-            "team_name": "ILLUMINATI",
-            "course": "Embedded Systems Workshop (ESW)",
-            "institution": "IIIT Hyderabad",
-            "professor": "Prof. Aftab Hussain",
-            "teaching_assistant": "Kartik Gharde",
-            "members": [
-                {"name": "Amey Patel", "role": "Full-Stack Dashboard & Hardware Interfacing"},
-                {"name": "Yagna Saradava", "role": "Embedded Firmware & CLI Testing"},
-                {"name": "Vaibhav Lathiya", "role": "Wi-SUN FAN Mesh Configuration & Data Ingestion"},
-                {"name": "Daksh Panchotiya", "role": "RF Telemetry Analysis & Machine Learning"}
-            ]
-        },
-        "slide_1": {
-            "title": "Performance Analysis in Wi-SUN Network",
-            "date": "13-08-2026",
-            "problem_statement": {
-                "headline": "The Tx Power Trade-off",
-                "summary": "'Tx Power' dictates how strongly the EFR32 radio transmits. Maximizing it extends range and packet delivery, but comes with critical trade-offs.",
-                "drawbacks_of_high_power": "Transmitting at maximum volume drains energy significantly (125mA vs 35mA), causes devices to talk over each other (interference), and forces the network into constant reconnections (topology instability/churn).",
-                "current_gap": "Most field deployments rely on a 'fixed' Tx power based largely on guesswork. There is a lack of real-world experimental data defining optimal settings for Wi-SUN Field Area Networks (FAN)."
-            },
-            "motivation": {
-                "goldilocks_zone": "The primary goal is to identify the optimum Tx power. The network must be loud enough to maintain high reliability, but quiet enough to preserve battery life and prevent signal interference.",
-                "network_behavior": "Observe exactly how altering transmit power impacts the network's overall stability in a physical campus environment.",
-                "routing_impact": "Understand how varying Tx power changes the way the network intelligently chooses paths to route data from node to node (RPL Rank & Hop Count)."
-            },
-            "metrics": {
-                "signal_metrics": [
-                    {"name": "RSL", "description": "Received Signal Level strength (dBm)"},
-                    {"name": "PDR", "description": "Packet Delivery Ratio percentage (%)"},
-                    {"name": "Latency & ETX", "description": "Expected Transmission Count and round-trip delays (ms)"}
-                ],
-                "routing_metrics": [
-                    {"name": "RPL Rank & Hop Count", "description": "Monitoring intermediate jumps to Border Router"},
-                    {"name": "Parent Changes", "description": "Tracking node connection stability and topology churn"}
-                ]
-            },
-            "plan_of_action": [
-                {"step": 1, "title": "Establish a Baseline", "desc": "Run network using default out-of-the-box settings to measure normal, baseline performance."},
-                {"step": 2, "title": "Test Multiple Power Levels", "desc": "Modify firmware via Simplicity Studio to force boards to transmit at varied power levels (+10, +14, +20 dBm)."},
-                {"step": 3, "title": "Evaluate Real-World Range", "desc": "Physically deploy sensor boards at short, medium, and long distances across IIIT Hyderabad campus."},
-                {"step": 4, "title": "Analyze and Optimize", "desc": "Aggregate collected data on Raspberry Pi/server, perform statistical analysis, and train AI model to identify optimum Tx power setting."}
-            ]
-        },
-        "slide_2": {
-            "title": "Progress Update — Border Router & Node Implementation",
-            "date": "03-09-2026",
-            "hardware_setup": {
-                "border_router": {
-                    "board": "Silicon Labs xG28 Explorer Kit (BRD2705A)",
-                    "firmware": "Wi-SUN SoC Border Router Project Example (Simplicity Studio)",
-                    "role": "Creates the Wi-SUN Field Area Network (FAN 1.1) and acts as IPv6/UDP server communication endpoint on Port 1234."
-                },
-                "node": {
-                    "board": "xG28 Dual Band +20 dBm Radio Board (BRD4401C) on Wi-SUN Starter Kit",
-                    "firmware": "Wi-SUN CLI Example Project (Simplicity Studio)",
-                    "role": "Configured via Wi-SUN CLI, joins the FAN, obtains IPv6 address, and connects as UDP client transmitting telemetry to Border Router."
-                }
-            },
-            "cli_commands": [
-                {"cmd": "wisun get wisun", "context": "Both Consoles", "desc": "Inspect device Wi-SUN configuration state and operational network name."},
-                {"cmd": "wisun start_fan11", "context": "Border Router Console", "desc": "Launches the Field Area Network 1.1 on the xG28 Explorer Kit."},
-                {"cmd": "wisun join_fan11", "context": "Node Console", "desc": "Instructs node to scan for and authenticate to the FAN network. Reports assigned IPv6 upon joining."},
-                {"cmd": "wisun udp_server 1234", "context": "Border Router Console", "desc": "Opens a listening UDP socket on port 1234 to receive sensor and telemetry packets."},
-                {"cmd": "wisun get wisun.border_router", "context": "Node Console", "desc": "Retrieves the global IPv6 address of the Border Router root."},
-                {"cmd": "wisun udp_client <BR_IP> 1234", "context": "Node Console", "desc": "Connects node socket to UDP server on Border Router and transmits bidirectional packets."},
-                {"cmd": "wisun set_tx_power <dBm>", "context": "Node Console", "desc": "Sets transmit power (e.g., 10, 14, 20 dBm) to execute dynamic Adaptive Tx Power Control."}
-            ],
-            "phases": [
-                {"phase": "Phase 1: Software Setup", "status": "COMPLETED", "desc": "Installed Simplicity Studio v5, Simplicity SDK, toolchains, USB drivers, and J-Link debug adapters."},
-                {"phase": "Phase 2: Border Router & Node", "status": "COMPLETED", "desc": "Configured xG28 Explorer Kit as BR and Radio Board as CLI node. Successfully established FAN 1.1 mesh and bidirectional UDP packet exchange."},
-                {"phase": "Phase 3: Web Server & AI Dashboard", "status": "ACTIVE", "desc": "Connecting Border Router to data server, deploying across IIIT campus, launching real-time React dashboard, and deploying AI Tx power optimizer."}
-            ]
-        }
-    }
-
 
 # ---------- campus map: user-placed nodes (persisted in map_nodes.json) ----------
 import json
@@ -434,7 +352,7 @@ def _row(pid, p, d):
         "live": d is not None, "status": ("online" if d["alive"] else "offline") if d else "planned",
         "rsl_dbm": m.get("rsl_dbm"), "pdr_percent": (100.0 if is_br and d else pdr), "tx_power_dbm": m.get("tx_power_dbm"),
         "current_draw_ma": knowledge.current_ma(m.get("tx_power_dbm")), "hop_count": (d or {}).get("hops"),
-        "etx": m.get("etx"), "rpl_rank": None, "parent_changes": m.get("rpl_local_repair", 0) + m.get("rpl_global_repair", 0),
+        "etx": m.get("etx"), "parent_ip": (d or {}).get("parent"), "rpl_rank": None, "parent_changes": m.get("rpl_local_repair", 0) + m.get("rpl_global_repair", 0),
         "link_grade": _grade(pdr, m.get("etx")), "rtt_ms": (d or {}).get("rtt_last_ms"),
         "hardware": ((d or {}).get("info") or {}).get("board") or ("Explorer Kit RCP" if is_br and d else "-"),
         "role": "Wi-SUN FAN 1.1 Border Router" if is_br else "Wi-SUN FFN node",
