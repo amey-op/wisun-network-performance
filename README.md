@@ -82,6 +82,9 @@ This starter repository is intended to help teams maintain consistency, professi
 
 ---
 
+# Link to MidEval video
+## https://drive.google.com/file/d/1bkGA7WjEMqApzHAsKB4sdjB_QnvEjpNY/view?usp=sharing
+
 # Project Documentation (Team ILLUMINATI)
 
 ## 1. Problem Statement
