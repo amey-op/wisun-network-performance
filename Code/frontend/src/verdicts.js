@@ -1,3 +1,4 @@
+import powerData from './powerData.json';
 // Turns raw numbers into plain-language verdicts. tone: good | ok | warn | bad | none
 export const rslVerdict = (v) => v == null ? { label: 'No data', tone: 'none', text: 'Waiting for a reading.' }
   : v > -70 ? { label: 'Excellent', tone: 'good', text: 'The border router hears the node loud and clear.' }
@@ -20,7 +21,10 @@ export const rttVerdict = (v) => v == null ? { label: 'No reply', tone: 'bad', t
   : v < 500 ? { label: 'Slowish', tone: 'warn', text: 'Higher than usual — often just the first ping after a quiet spell.' }
   : { label: 'Slow', tone: 'bad', text: 'Very slow response.' };
 
-export const MA = { 10: 35, 14: 58, 20: 125 };
+// peak (burst-top) current per TX power, measured with the Energy Profiler (see power_analysis/POWER_ANALYSIS.md)
+export const MA = Object.fromEntries(powerData.by_power.map((p) => [p.tx, p.peak]));
+export const MA_REF = MA[20];
+export const maSaving = (dbm) => (MA[dbm] == null ? null : Math.round((1 - MA[dbm] / MA_REF) * 1000) / 10);
 export const txVerdict = (dbm) => dbm == null ? { label: 'Unknown', tone: 'none', text: 'Not read from the node yet.' }
   : dbm >= 18 ? { label: 'High power', tone: 'warn', text: 'Maximum reach, but uses the most energy and can add interference.' }
   : dbm >= 12 ? { label: 'Balanced', tone: 'good', text: 'A good middle ground for most links.' }

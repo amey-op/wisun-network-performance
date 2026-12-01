@@ -191,7 +191,7 @@ def get_telemetry_data():
 
 @app.get("/api/predict")
 def get_prediction(distance: float = 60.0, target_pdr: float = 95.0, environment: str = "LOS"):
-    distance = min(max(distance, 5.0), 85.0)    # only the range we have measured (8063 at 6.2 m to 4113 at 85 m)
+    distance = min(max(distance, 5.0), 96.0)    # only the range we have measured (8063 at 6.2 m to the LL2 / LL4 points at 96 m)
     result = predict_optimal_tx_power(distance=distance, target_pdr=target_pdr, environment=environment)
     return result
 
@@ -204,7 +204,7 @@ def get_field_analysis():
 
 @app.get("/api/tx-power-analytics")
 def get_tx_power_analytics():
-    distances = [6.2, 20.1, 21.5, 28.0, 30.6, 36.5, 46.2, 52.0, 60.5, 65.0, 68.1, 83.1, 85.0]   # where we measured (map)
+    distances = [6.2, 20.1, 21.5, 28.0, 30.6, 36.5, 46.2, 52.0, 60.5, 65.0, 68.1, 72.9, 83.1, 85.0, 96.0]   # where we measured (map)
     distance_comparison = []
 
     for d in distances:
@@ -270,35 +270,35 @@ def get_tx_power_analytics():
             "team_name": "ILLUMINATI (Team 12)",
             "hardware": "Silicon Labs EFR32xG28 Explorer Kit & Dual Band +20 dBm Radio Board",
             "protocol": "Wi-SUN FAN 1.1 Sub-GHz Mesh (UDP Server Port 1234)",
-            "power_levels": ["10 dBm (35 mA)", "14 dBm (58 mA)", "20 dBm (125 mA)"],
-            "max_battery_savings": "72% Current Reduction via 10 dBm Adaptive Throttling",
-            "goldilocks_finding": "Operating at +14 dBm (or +10 dBm in clear LOS) achieves >98% PDR and minimal parent changes while eliminating 20 dBm co-channel interference and reducing power by 53.6% to 72%."
+            "power_levels": ["10 dBm (39.2 mA)", "14 dBm (54.6 mA)", "20 dBm (98.8 mA)"],
+            "max_battery_savings": "60% Transmit-Current Reduction via 10 dBm Adaptive Throttling (measured)",
+            "goldilocks_finding": "Operating at +14 dBm (or +10 dBm in clear LOS) achieves >98% PDR and minimal parent changes while eliminating 20 dBm co-channel interference and reducing transmit current by 45% to 60%."
         },
         "distance_comparison": distance_comparison,
         "goldilocks_matrix": [
             {
                 "level": "10 dBm (Low Power)",
-                "current_ma": 35.0,
+                "current_ma": 39.2,
                 "range_capacity": "< 100m (LOS)",
                 "pdr_rating": "High in LOS (>99%), Collapses in NLOS",
                 "etx_rating": "1.02 in LOS -> 3.2+ in NLOS",
                 "interference_impact": "Lowest RF footprint: minimal congestion, almost no collisions",
                 "topology_stability": "Flapping/drops if placed beyond 150m",
-                "verdict": "Best for Short-Range LOS Nodes (72% Energy Saved)"
+                "verdict": "Best for Short-Range LOS Nodes (60% Transmit Current Saved)"
             },
             {
                 "level": "14 dBm (Goldilocks Medium)",
-                "current_ma": 58.0,
+                "current_ma": 54.6,
                 "range_capacity": "Up to 220m (Balanced)",
                 "pdr_rating": "> 96% across campus corridors",
                 "etx_rating": "1.05 - 1.25 (Very Stable)",
                 "interference_impact": "Controlled RF footprint: low congestion, few collisions",
                 "topology_stability": "Highest Stability (0-1 parent changes)",
-                "verdict": "Optimal Default for Campus Wi-SUN Mesh (53.6% Energy Saved)"
+                "verdict": "Optimal Default for Campus Wi-SUN Mesh (45% Transmit Current Saved)"
             },
             {
                 "level": "20 dBm (Max Power)",
-                "current_ma": 125.0,
+                "current_ma": 98.8,
                 "range_capacity": "> 300m (Penetrating)",
                 "pdr_rating": "High reach (>92%), slight saturation at near range",
                 "etx_rating": "1.10 - 1.40",
@@ -308,9 +308,9 @@ def get_tx_power_analytics():
             }
         ],
         "current_breakdown": [
-            {"power": "10 dBm", "current_ma": 35.0, "power_mw": 115.5, "efficiency": "Highest (Short LOS)", "savings_pct": 72.0},
-            {"power": "14 dBm", "current_ma": 58.0, "power_mw": 191.4, "efficiency": "Balanced (Goldilocks)", "savings_pct": 53.6},
-            {"power": "20 dBm", "current_ma": 125.0, "power_mw": 412.5, "efficiency": "High Power (Long/NLOS)", "savings_pct": 0.0}
+            {"power": "10 dBm", "current_ma": 39.2, "power_mw": 129.4, "efficiency": "Highest (Short LOS)", "savings_pct": 60.3},
+            {"power": "14 dBm", "current_ma": 54.6, "power_mw": 180.2, "efficiency": "Balanced (Goldilocks)", "savings_pct": 44.7},
+            {"power": "20 dBm", "current_ma": 98.8, "power_mw": 326.0, "efficiency": "High Power (Long/NLOS)", "savings_pct": 0.0}
         ]
     }
 

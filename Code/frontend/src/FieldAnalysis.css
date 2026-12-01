@@ -90,3 +90,11 @@
 .fa-hops div small { font-size: 0.66rem; color: var(--text-muted); }
 .fa-hops div b { font-size: 0.95rem; color: var(--text-primary); }
 .fa-hops div.multi { box-shadow: inset 0 0 0 1.5px var(--fa-s2); }
+
+.fa-peaks { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 2px; }
+.fa-peak-row { display: grid; grid-template-columns: 64px 1fr 72px 96px; align-items: center; gap: 14px; font-size: 14px; }
+.fa-peak-tx { color: var(--text-primary); font-weight: 600; }
+.fa-peak-track { height: 14px; background: var(--bg-surface-hover); border-radius: 4px; overflow: hidden; }
+.fa-peak-bar { height: 100%; border-radius: 4px; }
+.fa-peak-val { color: var(--text-primary); font-variant-numeric: tabular-nums; text-align: right; }
+.fa-peak-save { color: var(--text-secondary); }

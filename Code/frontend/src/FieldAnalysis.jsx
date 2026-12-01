@@ -6,6 +6,8 @@ import {
 } from 'recharts';
 import { FlaskConical, Radio, Activity, Zap, GitBranch, Cpu, Table2, Clock } from 'lucide-react';
 import './FieldAnalysis.css';
+import powerData from './powerData.json';
+import { MA, maSaving } from './verdicts';
 
 const API = import.meta.env.VITE_API_BASE || '/api';
 // series slots (validated palette): LOS = slot 1, NLOS = slot 2, third series = slot 3
@@ -74,6 +76,59 @@ function DataTable({ cols, rows }) {
         <tbody>{rows.map((r, i) => <tr key={i}>{cols.map((c) => <td key={c[0]}>{fmt(r[c[0]])}</td>)}</tr>)}</tbody>
       </table>
     </div>
+  );
+}
+
+// ---- power profile: current drawn while transmitting, measured with the Energy Profiler (power_analysis/POWER_ANALYSIS.md)
+const PP = powerData;
+const POWER_SHADE = { 20: '#0b5cad', 14: '#2a78d6', 10: '#5b9be3', 5: '#86b6ec', 0: '#b3d2f4' };
+
+function PowerProfile() {
+  const bp = PP.by_power;                                  // 20 dBm first
+  const lo = bp[bp.length - 1];
+  const burst = useMemo(() => {
+    const n = Math.max(...Object.values(PP.bursts).map((a) => a.length));
+    return Array.from({ length: n }, (_, i) => {
+      const row = { ms: i * PP.burst_step_ms };
+      Object.keys(PP.bursts).forEach((p) => { row[`p${p}`] = PP.bursts[p][i] ?? null; });
+      return row;
+    });
+  }, []);
+  return (
+    <>
+      <Card wide icon={Zap} title="Power profile: the transmit bursts at every power"
+        takeaway={`Each peak is the node transmitting one packet (LL4 captures, 10 ms samples). The flat top is the current the radio draws while transmitting: it falls from ${bp[0].peak} mA at 20 dBm to ${lo.peak} mA at 0 dBm, on a baseline of about 10–12 mA. Lower power means a lower peak, so less energy per packet.`}>
+        <div className="fa-chart" style={{ height: 290 }}>
+          <ResponsiveContainer>
+            <LineChart data={burst} margin={{ top: 10, right: 16, bottom: 18, left: 0 }}>
+              {grid}
+              <XAxis dataKey="ms" type="number" domain={[0, 'dataMax']} unit=" ms" {...axis} />
+              <YAxis domain={[0, 110]} unit=" mA" {...axis} />
+              <Tooltip content={<Tip rows={(p) => [['Time', `${p.ms} ms`], ...bp.map((r) => [`${r.tx} dBm`, p[`p${r.tx}`] == null ? '—' : `${p[`p${r.tx}`]} mA`])]} />} />
+              <Legend verticalAlign="top" height={28} iconSize={12} wrapperStyle={{ fontSize: 12 }} />
+              {bp.map((r) => (
+                <Line key={r.tx} type="monotone" dataKey={`p${r.tx}`} name={`${r.tx} dBm · ${r.peak} mA`} stroke={POWER_SHADE[r.tx]} strokeWidth={2}
+                  strokeDasharray={r.tx === 5 ? '6 3' : r.tx === 0 ? '2 3' : undefined} dot={false} connectNulls isAnimationActive={false} />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      </Card>
+
+      <Card wide icon={Zap} title="Peak height and power saved against 20 dBm"
+        takeaway="The height of the transmit peak at each power, and roughly how much less power the radio uses while transmitting than at 20 dBm.">
+        <div className="fa-peaks">
+          {bp.map((r) => (
+            <div key={r.tx} className="fa-peak-row">
+              <b className="fa-peak-tx">{r.tx} dBm</b>
+              <div className="fa-peak-track"><div className="fa-peak-bar" style={{ width: `${(r.peak / bp[0].peak) * 100}%`, background: POWER_SHADE[r.tx] }} /></div>
+              <span className="fa-peak-val">{r.peak} mA</span>
+              <span className="fa-peak-save">{r.tx === 20 ? 'reference' : `≈ ${Math.round(r.peak_saving)} % less`}</span>
+            </div>
+          ))}
+        </div>
+      </Card>
+    </>
   );
 }
 
@@ -217,7 +272,7 @@ export default function FieldAnalysis() {
     if (!a) return null;
     const places = a.places;
     const tests = [...new Set(places.filter((p) => p.kind === 'test').map((p) => p.place))]
-      .sort((x, y) => Number(x.slice(1)) - Number(y.slice(1)));
+      .sort((x, y) => (x.startsWith('LL') - y.startsWith('LL')) || (Number(x.replace(/\D/g, '')) - Number(y.replace(/\D/g, ''))));   // T1…T9, then LL1…LL4
     const byPlace = (name) => places.filter((p) => p.place === name && [0, 5, 10, 14, 20].includes(p.tx) && p.rows >= 3).sort((x, y) => x.tx - y.tx);
     const pl = a.path_loss;
     const fit = pl.fit.map((r) => ({ distance_m: r.distance_m, LOS: r.LOS, NLOS: r.NLOS }));
@@ -234,26 +289,33 @@ export default function FieldAnalysis() {
     return { tests, byPlace, fit, plPts, fadeCurve, fadePts, energy, held, maeRsl: mae('measured_rsl', 'predicted_rsl'), maePdr: mae('measured_pdr', 'predicted_pdr') };
   }, [a]);
 
-  if (err) return <div className="panel fa-msg">{err}</div>;
-  if (!a || !d) return <div className="panel fa-msg"><Clock size={16} /> Building the analysis from {`~100,000`} measured samples… (first time takes about 30 s)</div>;
+  if (err) return (
+    <>
+      <div className="panel fa-msg">{err}</div>
+      <div className="fa-root"><div className="grid-2col fa-grid"><PowerProfile /></div></div>
+    </>
+  );
+  if (!a || !d) return (
+    <>
+      <div className="panel fa-msg"><Clock size={16} /> Building the analysis from {`~100,000`} measured samples… (first time takes a few minutes)</div>
+      <div className="fa-root"><div className="grid-2col fa-grid"><PowerProfile /></div></div>
+    </>
+  );
 
-  const diag = a.diagnosis;
-  const tl = (a.timelines[node] || []).map((r) => ({ ...r, label: r.t.slice(5, 13).replace('T', ' ') }));
   const exp = a.path_loss.exponent;
   const nlosPl = a.path_loss.fit.find((r) => r.distance_m === 30)?.NLOS;
-  const losAt10 = a.energy.find((e) => e.environment === 'LOS' && e.tx === 10);
+  const diag = a.diagnosis;
+  const tl = (a.timelines[node] || []).map((r) => ({ ...r, label: r.t.slice(5, 13).replace('T', ' ') }));
 
   return (
     <div className="fa-root">
       <div className="panel fa-intro">
-        <div className="panel-title"><FlaskConical size={16} /><span>Field Analysis: what the measurements show</span></div>
-        <p>All charts use the real data: {a.rows.toLocaleString()} samples from {a.period[0]} to {a.period[1]}, from the static nodes and the
-          test route (T1–T9). Test-route delivery is the per-interval MAC success at each power; static data is as recorded.</p>
+        <div className="panel-title"><FlaskConical size={16} /><span>Field Analysis: overview</span></div>
+        <p>Real measurements from {a.period[0]} to {a.period[1]}: the static nodes and the test route. Delivery is the MAC success at each power.</p>
         <div className="fa-stats">
-          <Stat label="LOS path-loss exponent" value={`n = ${exp.LOS}`} sub="loss grows with distance, like open air (n≈2–3)" />
-          <Stat label="NLOS path loss" value={`≈ ${nlosPl} dB`} sub={`almost flat with distance (n = ${exp.NLOS}): the obstruction dominates`} />
-          <Stat label="LOS at 10 dBm" value={`${losAt10?.pdr_worst}% worst`} sub={`mean ${losAt10?.pdr_mean}% over ${losAt10?.places} places, 72% less current than 20 dBm`} />
-          <Stat label="AI model on unseen places" value={`±${d.maeRsl} dB · ±${d.maePdr} pts`} sub="RSL and delivery error, each place predicted without its own data" />
+          <Stat label="Data" value={`${a.rows.toLocaleString()} samples`} sub={`${d.tests.length} test points, T1–T9 and LL1–LL4`} />
+          <Stat label="Power saved at 10 dBm" value={`≈ ${Math.round(maSaving(10))} % less`} sub={`transmit current than 20 dBm (${MA[10]} against ${MA[20]} mA)`} />
+          <Stat label="AI estimate error" value={`±${d.maeRsl} dB · ±${d.maePdr} pts`} sub="signal and delivery, predicted for places it has not seen" />
         </div>
       </div>
 
@@ -325,7 +387,9 @@ export default function FieldAnalysis() {
 
         <PointCarousel tests={d.tests} byPlace={d.byPlace} />
 
-        <Card icon={Zap} title="Energy vs reliability" takeaway="Mean delivery over all measured places at each power. LOS gains nothing above 10 dBm, so 10 dBm saves 72 % of the radio current. NLOS needs 14–20 dBm and still has weak spots (worst values in the table)."
+        <PowerProfile />
+
+        <Card icon={Zap} title="Energy vs reliability" takeaway={`Mean delivery over all measured places at each power. LOS gains nothing above 10 dBm, so 10 dBm saves ${maSaving(10)} % of the transmit current. NLOS needs 14–20 dBm and still has weak spots (worst values in the table).`}
           table={{ cols: [['tx', 'Power · current'], ['LOS', 'LOS mean %'], ['LOS_worst', 'LOS worst %'], ['NLOS', 'NLOS mean %'], ['NLOS_worst', 'NLOS worst %']], rows: d.energy }}>
           <div className="fa-chart" style={{ height: 270 }}>
             <ResponsiveContainer>

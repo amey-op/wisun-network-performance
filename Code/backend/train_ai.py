@@ -34,7 +34,9 @@ def train_and_save_model(extra_df=None, extra_weight=1):
 
     trained_models = {}
     for name, y in targets.items():
-        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+        ok = y.notna()            # a value blanked as stale / missing is skipped for this target only, the row still trains the others
+        X_t, y = X[ok], y[ok]
+        X_train, X_test, y_train, y_test = train_test_split(X_t, y, test_size=0.2, random_state=42)
         model = RandomForestRegressor(n_estimators=100, random_state=42)
         model.fit(X_train, y_train)
         pred = model.predict(X_test)
@@ -66,7 +68,7 @@ def predict_optimal_tx_power(distance: float, target_pdr: float, environment: st
             pass
 
     tx_powers = [10, 14, 20] # in dBm
-    tx_current_map = {10: 35.0, 14: 58.0, 20: 125.0}
+    tx_current_map = {10: 39.2, 14: 54.6, 20: 98.8}   # measured burst-top current (Energy Profiler)
     is_nlos = 1 if environment.upper() == "NLOS" else 0
 
     candidates = []
@@ -149,9 +151,9 @@ def predict_optimal_tx_power(distance: float, target_pdr: float, environment: st
 
     # Goldilocks Zone rationale
     if best["tx_power"] == 10:
-        goldilocks_reason = "Short-range Goldilocks Zone: 10 dBm comfortably satisfies SLA (>95%) while saving 72% battery and eliminating RF co-channel saturation."
+        goldilocks_reason = "Short-range Goldilocks Zone: 10 dBm comfortably satisfies SLA (>95%) while saving 60% of the transmit current and eliminating RF co-channel saturation."
     elif best["tx_power"] == 14:
-        goldilocks_reason = "Balanced Goldilocks Zone: 14 dBm delivers rock-solid reliability (>95%) with 53.6% battery reduction compared to peak power, avoiding network churn."
+        goldilocks_reason = "Balanced Goldilocks Zone: 14 dBm delivers rock-solid reliability (>95%) with 45% less transmit current compared to peak power, avoiding network churn."
     else:
         goldilocks_reason = "Maximum Reach Mode: 20 dBm required to penetrate dense obstruction / distance, trading energy consumption for link survival."
 
@@ -174,7 +176,7 @@ def predict_optimal_tx_power(distance: float, target_pdr: float, environment: st
         stability_desc = "Unstable (Frequent Reconnection)"
         stability_color = "rose"
 
-    power_savings_pct = round(((125.0 - best["current_ma"]) / 125.0) * 100.0, 1)
+    power_savings_pct = round(((98.8 - best["current_ma"]) / 98.8) * 100.0, 1)
 
     return {
         "distance_m": distance,

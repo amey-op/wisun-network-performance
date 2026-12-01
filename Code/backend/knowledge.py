@@ -49,7 +49,7 @@ def set_node_config(ip, upd):
     json.dump(cfg, open(CFG_JSON, "w"), indent=2)
 
 
-_MA = {10: 35.0, 14: 58.0, 20: 125.0}
+_MA = {0: 22.7, 5: 28.1, 10: 39.2, 14: 54.6, 20: 98.8}   # peak (burst-top) current per TX power, measured with the Energy Profiler (power_analysis/)
 
 
 def current_ma(dbm):
@@ -67,7 +67,7 @@ def current_ma(dbm):
 
 def power_saved_pct(dbm):
     ma = current_ma(dbm)
-    return None if ma is None else round((125.0 - ma) / 125.0 * 100, 1)
+    return None if ma is None else round((_MA[20] - ma) / _MA[20] * 100, 1)
 
 
 def log_sample(ip, hops, rtt, m, ts=None):

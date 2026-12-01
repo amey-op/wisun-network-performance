@@ -176,12 +176,55 @@ def interval_pdr(pi, boots):
     return pi.drop(columns=["boot", "rate"])
 
 
+def fix_known_issues(pi):
+    """Corrections for documented problems in the raw Pi log. Nothing is dropped: a stale value is blanked (left empty) so the
+    models skip that one value but still learn from the rest of the row; `fix_note` says what was changed.
+
+    1. Stale RSL, 20 Nov test T10 (node 4113, 2 hops via 86d0): until about 00:45 the border router could not hear the 2-hop node and
+       kept reporting a cached -85 dBm, whatever the power. From 00:45 the RSL is the node's own report of its parent link.
+    2. Stale RSL, 30 Nov test T8 (now T7), 14 dBm: the last three rows had no parent-link reading (no rank either), so the value
+       (-79 dBm) is the border router's older reading of the node. The first rows of that window (-103 dBm) are real.
+    3. Hop count, 20 Nov test T10: a parsing bug in the collector (fixed about 00:44) wrote 3 for a node that was 2 hops away.
+    4. Missing TX power inside a test window: filled when the nearest known power before and after (same node and point, within
+       10 minutes) is the same.
+    """
+    pi["fix_note"] = ""
+
+    def note(mask, text):
+        pi.loc[mask, "fix_note"] = pi.loc[mask, "fix_note"].where(pi.loc[mask, "fix_note"] == "", pi.loc[mask, "fix_note"] + "; ") + text
+
+    n4113 = pi.node_id.str.endswith("4113") & (pi.zone == "T9")
+    stale = n4113 & (pi.t < "2026-11-20 00:45:00") & pi.rsl_dbm.notna()
+    note(stale, "stale RSL blanked (border router's cached -85 dBm for a 2-hop node)")
+    pi.loc[stale, ["rsl_dbm", "fade_margin_db"]] = np.nan
+    node66 = pi.node_id.str.endswith("66da") & (pi.zone == "T7")
+    stale8 = (node66 & (pi.t >= "2026-11-30 20:09:00") & (pi.t <= "2026-11-30 20:14:00") & (pi.tx_power_dbm == 14)
+              & pi.rpl_rank.isna() & pi.rsl_dbm.notna())
+    note(stale8, "stale RSL blanked (no parent-link reading; border router's older value)")
+    pi.loc[stale8, ["rsl_dbm", "fade_margin_db"]] = np.nan
+    badhop = n4113 & (pi.t <= "2026-11-20 00:46:10") & (pi.hop_count == 3)
+    note(badhop, "hop count 3 -> 2 (collector parsing bug)")
+    pi.loc[badhop, "hop_count"] = 2
+    # missing TX power inside a test window
+    for (node, zone), g in pi[pi.zone.isin(list(POINTS))].groupby(["node_id", "zone"]):
+        g = g.sort_values("t")
+        prev = g.tx_power_dbm.ffill(); nxt = g.tx_power_dbm.bfill()
+        tprev = g.t.where(g.tx_power_dbm.notna()).ffill(); tnext = g.t.where(g.tx_power_dbm.notna()).bfill()
+        ok = (g.tx_power_dbm.isna() & (prev == nxt) & ((g.t - tprev) <= pd.Timedelta("10min")) & ((tnext - g.t) <= pd.Timedelta("10min")))
+        idx = g.index[ok]
+        pi.loc[idx, "tx_power_dbm"] = prev[ok]
+        note(pi.index.isin(idx), "TX power filled from the neighbouring rows")
+    print("fixes:", pi.fix_note[pi.fix_note != ""].value_counts().to_string())
+    return pi
+
+
 def build():
     pi = pd.read_csv(os.path.join(DATA, "archive", "pi", "real_telemetry.csv"))
     pi["t"] = pd.to_datetime(pi.timestamp)
     pi = pi[~pi.node_id.str[-4:].isin(IGNORE)].copy()
     pi = label(pi)
     pi = interval_pdr(pi, boots_and_rates(load_thingspeak()))
+    pi = fix_known_issues(pi)
     pi["link_grade"] = np.where((pi.pdr_percent >= 95) & (pi.etx <= 1.2), "A", np.where(pi.pdr_percent >= 85, "B", "C"))
     pi = pi.sort_values("t").drop(columns=["t"])
     pi.to_csv(OUT, index=False)

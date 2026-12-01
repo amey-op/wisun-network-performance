@@ -105,7 +105,7 @@ export default function OverviewPage({ go, startTour }) {
         <Health icon={Timer} title="Response time" term="rtt" value={node?.alive ? num(node?.rtt_last_ms) : '—'} unit=" ms" verdict={rtt}
           extra={<>Average {num(node?.rtt_avg_ms)} ms · lost {num(node?.loss_pct, 1)}% of pings <Info term="ping_loss" size={12} /></>} />
         <Health icon={Zap} title="Transmit power" term="tx_power" value={num(m.tx_power_dbm)} unit=" dBm" verdict={tx}
-          extra={m.tx_power_dbm != null && MA[m.tx_power_dbm] ? <>≈ {MA[m.tx_power_dbm]} mA while transmitting <Info term="current_draw" size={12} /></> : <>Energy estimate available at 10, 14, 20 dBm</>} />
+          extra={m.tx_power_dbm != null && MA[m.tx_power_dbm] ? <>≈ {MA[m.tx_power_dbm]} mA while transmitting <Info term="current_draw" size={12} /></> : <>Energy estimate available at 0, 5, 10, 14, 20 dBm</>} />
         {(m.temp_c != null || m.humidity_pct != null) && (
           <div className="gd-health good">
             <div className="gd-health-top"><span><Thermometer size={14} /> Room conditions</span></div>

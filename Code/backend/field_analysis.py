@@ -15,7 +15,7 @@ from field_model import SENSITIVITY_DBM, FieldModel
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATASET = os.path.join(HERE, "training_dataset.csv")
-CURRENT_MA = {10: 35.0, 14: 58.0, 20: 125.0}        # measured radio current per TX power
+CURRENT_MA = {0: 22.7, 5: 28.1, 10: 39.2, 14: 54.6, 20: 98.8}   # peak (burst-top) current per TX power, measured with the Energy Profiler
 MAIN_POWERS = (10, 14, 20)
 # test points where the node was set to a power and never rejoined (from the test notes)
 NO_JOIN = {"T3": [0], "T4": [5], "T7": [10]}

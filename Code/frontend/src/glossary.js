@@ -99,20 +99,20 @@ export const GLOSSARY = {
     name: 'Transmit power (Tx power)', group: 'power',
     short: 'How strongly the node’s radio transmits. The main setting this project studies.',
     plain: 'Higher Tx power reaches farther and gives stronger signals, but drains more battery, adds interference for neighbours and can make the network reorganise more often. Lower power saves energy but risks dropped packets at long distance. The “Goldilocks” goal is the lowest power that still gives a reliable link.',
-    normal: 'Measured active current in your tests: 10 dBm ≈ 35 mA · 14 dBm ≈ 58 mA · 20 dBm ≈ 125 mA.',
+    normal: 'Measured with the Energy Profiler (peak of the transmit bursts): 0 dBm ≈ 22.7 mA · 5 dBm ≈ 28.1 mA · 10 dBm ≈ 39.2 mA · 14 dBm ≈ 54.6 mA · 20 dBm ≈ 98.8 mA.',
     why: 'You can change it from the Transmit power card. The node saves it, disconnects and rejoins so it takes effect (about 20–60 s).',
     related: ['dbm', 'current_draw', 'reconnect', 'rsl'],
   },
   current_draw: {
     name: 'Energy use (current draw)', group: 'power',
     short: 'Approximate radio current at a given Tx power, from your measurements.',
-    plain: 'Shown as milliamps while transmitting. We only have measured values for 10, 14 and 20 dBm, so other powers show no estimate rather than a guess.',
+    plain: 'Shown as milliamps while transmitting. Measured with the Energy Profiler at 0, 5, 10, 14 and 20 dBm; other powers show no estimate rather than a guess.',
     related: ['tx_power', 'power_saved'],
   },
   power_saved: {
     name: 'Tx power conserved', group: 'power',
     short: 'Energy saved compared with always transmitting at 20 dBm.',
-    plain: 'Compares the current draw at the node’s power against 125 mA (the 20 dBm level). 10 dBm saves 72%, 14 dBm saves 53.6%.',
+    plain: 'Compares the transmit current at the node’s power against 98.8 mA (the 20 dBm level), measured with the Energy Profiler. 14 dBm saves 45%, 10 dBm 60%, 5 dBm 72%, 0 dBm 77%. This is the transmit part only: the whole node saves 7–15%, because it transmits just 2–3% of the time.',
     related: ['tx_power', 'current_draw'],
   },
   hops: {

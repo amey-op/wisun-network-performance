@@ -11,7 +11,7 @@ import './LivePanel.css';
 
 const API = import.meta.env.VITE_API_BASE || '/api';
 const PRESETS = [0, 5, 10, 14, 20];
-const MA = { 10: 35, 14: 58, 20: 125 };            // measured active-TX current from the project's data
+import { MA } from './verdicts';                    // measured TX burst current per power (Energy Profiler)
 const RECONNECT_TIMEOUT_S = 120;
 const fmt = (v, u = '', dp) => (v === null || v === undefined ? '—' : `${dp != null && typeof v === 'number' ? v.toFixed(dp) : v}${u}`);
 const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour12: false });

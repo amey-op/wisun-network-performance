@@ -1,0 +1,6 @@
+tx_dbm,captures,tx_peak_mA_median,tx_peak_mA_min,tx_peak_mA_max,burst_charge_mC_median,burst_ms_median,baseline_mA_median,bursts_per_min_median,tx_time_pct_median,mean_mW_median,peak_saving_vs_20_pct,burst_charge_saving_vs_20_pct,node_mean_power_saving_vs_20_pct
+20,12,98.8,96.9,107.3,3.88,50.95,11.8,30.65,2.38,43.08,0.0,0.0,0.0
+14,12,54.6,53.4,55.9,1.92,50.0,11.18,29.85,2.13,40.24,44.7,50.5,6.6
+10,10,39.15,38.7,40.6,1.33,60.0,10.54,32.1,2.84,38.04,60.4,65.7,11.7
+5,8,28.1,26.3,29.5,0.89,67.5,10.54,36.8,3.1,36.42,71.6,77.1,15.5
+0,4,22.65,21.9,23.3,0.63,69.9,11.19,33.45,3.18,37.84,77.1,83.8,12.2
