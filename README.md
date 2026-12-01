@@ -90,8 +90,8 @@ The model reproduces the measured points well, but it only knows the places and 
 | [`Code/setup.md`](Code/setup.md) | Installation, running, retraining and troubleshooting |
 | [`Resources/datasets/`](Resources/datasets/) | All collected data: test-route exports, static deployment, raw ThingSpeak exports, the Pi's full 10 s log |
 | [`Resources/`](Resources/) | References |
-| [`Demos/`](Demos/) | Photos of the deployment |
-| [`Presentation/`](Presentation/) | Presentations (PDF) |
+| [`Demos/`](Demos/) | Photos of the deployment; Mid Eval video: https://drive.google.com/file/d/1bkGA7WjEMqApzHAsKB4sdjB_QnvEjpNY/view?usp=sharing |
+| [`Presentation/`](Presentation/) | Presentations (PDF), including the Mid Eval |
 
 ## 6. How to Run (short version; details in [`Code/setup.md`](Code/setup.md))
 
