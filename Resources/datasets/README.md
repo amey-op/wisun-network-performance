@@ -12,7 +12,7 @@ unless a file says UTC (ThingSpeak `created_at` is UTC).
 | `archive/pi/real_telemetry.csv` | **The complete record.** Every 10 s sample of every node logged by the Raspberry Pi border router (103k rows, 19 Nov → 1 Dec 12:09) |
 | `archive/pi/sensor_readings.csv` | Temperature / humidity from the Si7021 on node 4113 (22–29 Nov); the 66da rows are not real readings |
 | `archive/thingspeak_link.csv`, `thingspeak_health.csv`, `thingspeak_br.csv` | Raw ThingSpeak channels (link quality, node health incl. cumulative failed frames and uptime, border router) as archived by the laptop |
-| `test_runs/ORGANISED/T1 … T10/` | Test route: one folder per point, `T<n>_<P>dBm.csv` per TX power, `T<n>_ALL.csv`, `T<n>_summary.csv` and a README |
+| `test_runs/ORGANISED/<point>/` | One folder per test point (`T1 … T10`, `LL1 … LL4`, `T9_60.5m_1Dec`): link data `<point>_<P>dBm.csv` and power capture `<point>_<P>dBm_power.csv` per TX power; `COVERAGE.md` shows what exists |
 | `test_runs/ORGANISED/STATIC/01 … 04/` | Static deployment exports (first, final, 14 dBm, 10 dBm) with raw ThingSpeak CSVs and analysis READMEs |
 | `test_runs/all_runs.csv` | Index of every test export (start, end, point, node, power, averages) |
 | `test_runs/raw_exports/2026-11-*/` | Original dashboard exports of each test run (laptop copy, Pi copy, ThingSpeak window) |

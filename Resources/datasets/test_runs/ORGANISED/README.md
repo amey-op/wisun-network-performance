@@ -4,8 +4,16 @@
 > folder `T7` = **T6** (20.1 m), `T8` = **T7** (30.6 m), `T9` = **T8** (46.2 m), `T10` = **T9** (60.5 m).
 > Folder and file names below keep the names used at test time.
 
-One folder per test point. File names are `<test>_<power>dBm.csv`; the distance, line-of-sight condition, node, timings
-and notes are inside each folder's `README.md`.
+## Layout
+
+One folder per test point (`T1 … T10`, `T9_60.5m_1Dec`, `LL1 … LL4`, and `STATIC/`). In each folder, for every TX power:
+
+- `<point>_<power>dBm.csv`: link data from the node and the Pi (RSL, delivery, ETX, hops, latency)
+- `<point>_<power>dBm_power.csv`: the power (current) capture for the same run
+- `power_check/`: captures that failed the check, kept under their original names
+
+The T folders also have `<point>_ALL.csv`, `<point>_summary.csv` and a `README.md`; the 1 Dec runs share `1Dec_runs_README.md` and `1Dec_runs_summary.csv`.
+**`COVERAGE.md` lists which link files and power captures exist for every point and power, and how they were matched.**
 
 | Folder | Node | Distance | Powers with data | Date |
 |---|---|---|---|---|
@@ -24,8 +32,8 @@ and notes are inside each folder's `README.md`.
 | `LL4/` | `…66da` | 96 m | 20, 14, 10, 5, 0 dBm (3 hops, + ThingSpeak rows) | 1 Dec |
 | `T9_60.5m_1Dec/` | `…66da` | 60.5 m | 20, 14, 10 dBm (3 hops, + ThingSpeak rows): the **new T9** | 1 Dec |
 
-> **T9 (60.5 m) has two data sets, and both are used.** `T10/` (20 Nov, node `…4113`, 2 hops) is the old run and
-> `T9_60.5m_1Dec/` (1 Dec, node `…66da`, 3 hops) is the new one. Folder `T9/` is the 29 Nov run at 46.2 m, which is now called T8.
+> **T9 (60.5 m) has two data sets; use the new one (`T9_60.5m_1Dec`).** `T10/` (20 Nov, node `…4113`, 2 hops) is the old run and
+> `T9_60.5m_1Dec/` (1 Dec, node `…66da`, 3 hops) is the new one, and `T10/` stays as the earlier record. Folder `T9/` is the 29 Nov run at 46.2 m, which is now called T8.
 > The LL points and the new T9 are all relayed (3 hops), so their RSL is the link to the node's parent. Teammates' `power_*` /
 > `Power_*` files in the same folders are power measurements and are separate from the `<test>_<power>dBm.csv` link data.
 
