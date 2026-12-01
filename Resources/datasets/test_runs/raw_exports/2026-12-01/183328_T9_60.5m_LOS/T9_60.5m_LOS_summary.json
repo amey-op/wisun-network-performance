@@ -1,0 +1,30 @@
+{
+  "point": "T9",
+  "distance_m": 60.5,
+  "environment": "LOS",
+  "node_ip": "fd12:3456::eae:5fff:fe52:66da",
+  "start": "2026-12-01 18:33:28",
+  "end": "2026-12-01 18:36:25",
+  "duration_s": 177,
+  "labelled_rows": 4,
+  "pi_rows": 5,
+  "sensor_rows": 0,
+  "thingspeak_rows": {
+    "link": 8,
+    "health": 8,
+    "br": 3
+  },
+  "per_tx_power": {
+    "10": {
+      "rows": 5,
+      "avg_rsl_dbm": -102.2,
+      "avg_pdr_percent": 91.37,
+      "avg_etx": 1.76,
+      "avg_latency_ms": 644.2,
+      "avg_rpl_rank": 676.0,
+      "avg_hops": 3.0
+    }
+  },
+  "thingspeak_cleared": "off (no THINGSPEAK_USER_API_KEY in thingspeak.env)",
+  "folder": "/home/amey-patel/Desktop/ESW PROJECT/backend/test_runs/2026-12-01/183328_T9_60.5m_LOS"
+}

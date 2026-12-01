@@ -1,0 +1,4 @@
+tx_power_dbm,rows,pi_rows,thingspeak_rows,first,last,avg_rsl_dbm,n_rsl_dbm,avg_pdr_percent,n_pdr_percent,avg_etx,n_etx,avg_latency_ms,n_latency_ms,avg_rpl_rank,n_rpl_rank,avg_hop_count,n_hop_count,source
+20,8,6,2,18:03:50,18:07:15,-93.38,8,93.68,8,1.87,8,590.88,8,591.0,8,3.0,8,180335_T9_60.5m_LOS + thingspeak
+14,9,5,4,18:25:32,18:30:54,-96.67,9,95.31,9,2.03,9,800.44,9,617.33,9,3.0,9,182619_T9_60.5m_LOS + thingspeak
+10,7,5,2,18:32:33,18:35:52,-102.0,7,90.26,7,1.54,7,541.71,7,676.0,7,3.0,7,183328_T9_60.5m_LOS + thingspeak

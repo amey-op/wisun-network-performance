@@ -1,0 +1,8 @@
+timestamp,node_id,node_name,zone,distance_m,environment,tx_power_dbm,rsl_dbm,fade_margin_db,pdr_percent,etx,rpl_rank,hop_count,parent_changes,link_grade,latency_ms,current_draw_ma,power_mw,source
+2026-12-01T18:32:33,fd12:3456::eae:5fff:fe52:66da,fe52:66da,T9,60.5,LOS,10.0,-101,-5.0,87.5,1.0,676,3,0,B,332.0,35.0,115.5,thingspeak
+2026-12-01T18:33:06,fd12:3456::eae:5fff:fe52:66da,fe52:66da,T9,60.5,LOS,10.0,-102,-6.0,87.5,1.0,676,3,0,B,239.0,35.0,115.5,thingspeak
+2026-12-01T18:33:36,fd12:3456::eae:5fff:fe52:66da,fe52:66da,T9,60.5,LOS,10.0,-103,-7.0,90.32,1.6,676,3,0,B,1934.0,35.0,115.5,pi
+2026-12-01T18:34:16,fd12:3456::eae:5fff:fe52:66da,fe52:66da,T9,60.5,LOS,10.0,-104,-8.0,92.11,1.6,676,3,0,B,602.0,35.0,115.5,pi
+2026-12-01T18:34:42,fd12:3456::eae:5fff:fe52:66da,fe52:66da,T9,60.5,LOS,10.0,-102,-6.0,94.0,1.74,676,3,0,B,187.0,35.0,115.5,pi
+2026-12-01T18:35:20,fd12:3456::eae:5fff:fe52:66da,fe52:66da,T9,60.5,LOS,10.0,-101,-5.0,91.67,1.93,676,3,0,B,281.0,35.0,115.5,pi
+2026-12-01T18:35:52,fd12:3456::eae:5fff:fe52:66da,fe52:66da,T9,60.5,LOS,10.0,-101,-5.0,88.73,1.93,676,3,0,B,217.0,35.0,115.5,pi

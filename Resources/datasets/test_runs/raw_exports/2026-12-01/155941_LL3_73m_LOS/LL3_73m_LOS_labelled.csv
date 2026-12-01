@@ -1,0 +1,2 @@
+timestamp,node_id,node_name,zone,distance_m,environment,tx_power_dbm,rsl_dbm,fade_margin_db,pdr_percent,etx,rpl_rank,hop_count,parent_changes,link_grade,latency_ms,current_draw_ma,power_mw
+2026-12-01T16:01:14,fd12:3456::eae:5fff:fe52:66da,fe52:66da,LL3,73.0,LOS,14.0,-69.0,27.0,95.51,1.08,599.0,1,0,A,453.0,58.0,191.4

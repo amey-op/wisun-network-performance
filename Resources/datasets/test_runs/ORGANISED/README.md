@@ -18,6 +18,16 @@ and notes are inside each folder's `README.md`.
 | `T8/` | `…66da` | 30.6 m | 20, 14 dBm (10 dBm did not connect) | 30 Nov |
 | `T9/` | `…66da` | 46.2 m | 20, 14 dBm | 29 Nov |
 | `T10/` | `…4113` | 60.1 m | 0, 5, 10, 14, 20 dBm | 20 Nov |
+| `LL1/` | `…66da` | 72.9 m | 20, 14, 10, 5, 0 dBm (3 hops) | 1 Dec |
+| `LL2/` | `…66da` | 95.9 m | 20, 14, 10 dBm (5 and 0 dBm not run) | 1 Dec |
+| `LL3/` | `…66da` | 73 m | 20, 14, 10, 5, 0 dBm (3 hops, + ThingSpeak rows) | 1 Dec |
+| `LL4/` | `…66da` | 96 m | 20, 14, 10, 5, 0 dBm (3 hops, + ThingSpeak rows) | 1 Dec |
+| `T9_60.5m_1Dec/` | `…66da` | 60.5 m | 20, 14, 10 dBm (3 hops, + ThingSpeak rows): the **new T9** | 1 Dec |
+
+> **T9 (60.5 m) has two data sets, and both are used.** `T10/` (20 Nov, node `…4113`, 2 hops) is the old run and
+> `T9_60.5m_1Dec/` (1 Dec, node `…66da`, 3 hops) is the new one. Folder `T9/` is the 29 Nov run at 46.2 m, which is now called T8.
+> The LL points and the new T9 are all relayed (3 hops), so their RSL is the link to the node's parent. Teammates' `power_*` /
+> `Power_*` files in the same folders are power measurements and are separate from the `<test>_<power>dBm.csv` link data.
 
 In every test folder:
 
