@@ -41,10 +41,17 @@ export const GLOSSARY = {
   rsl: {
     name: 'Signal strength (RSL)', group: 'signal',
     short: 'How strongly one side hears the other, in dBm.',
-    plain: 'RSL = Received Signal Level, a smoothed average of how loud the other radio sounds. “Uplink” is what the border router hears from the node; “downlink” is what the node hears from the border router. The closer to 0, the stronger.',
+    plain: 'RSL = Received Signal Level, a smoothed average of how loud the other radio sounds. There are two directions: RSL in is what the border router hears from the node (uplink); RSL out is what the node hears from the border router (downlink, reported back by the node). The closer to 0, the stronger.',
     normal: 'Stronger than −70 dBm: excellent · −70 to −85: good · −85 to −95: marginal · weaker than about −96: near the radio’s limit, expect losses.',
     why: 'This is the main thing transmit power changes. Raise Tx power and RSL at the other end rises by about the same amount.',
-    related: ['dbm', 'rssi', 'tx_power', 'pdr'],
+    related: ['dbm', 'tx_power', 'pdr'],
+  },
+  rpl_rank: {
+    name: 'Network rank (RPL rank)', group: 'network',
+    short: 'How far the node is from the border router in the routing tree.',
+    plain: 'RPL assigns every node a rank. The border router (the root) has the lowest rank, 128 here, and each hop further away adds to it, more so over poor links. A bigger rank means a longer or worse path to the router.',
+    normal: 'A one-hop node sits a little above 128; a rank that keeps rising means the node is picking longer or weaker routes.',
+    related: ['rpl', 'hops', 'etx'],
   },
   rssi: {
     name: 'RSSI', group: 'signal',

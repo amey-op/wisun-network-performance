@@ -1,0 +1,30 @@
+{
+  "point": "T9",
+  "distance_m": 46.2,
+  "environment": "LOS",
+  "node_ip": "fd12:3456::eae:5fff:fe52:66da",
+  "start": "2026-11-29 20:34:00",
+  "end": "2026-11-29 20:40:50",
+  "duration_s": 410,
+  "labelled_rows": 5,
+  "pi_rows": 5,
+  "sensor_rows": 0,
+  "thingspeak_rows": {
+    "link": 7,
+    "health": 6,
+    "br": 6
+  },
+  "per_tx_power": {
+    "14": {
+      "rows": 5,
+      "avg_rsl_dbm": -80.0,
+      "avg_pdr_percent": 58.44,
+      "avg_etx": 6.7,
+      "avg_latency_ms": 750.6,
+      "avg_rpl_rank": 128.0,
+      "avg_hops": 1.0
+    }
+  },
+  "thingspeak_cleared": "not cleared",
+  "folder": "/home/amey-patel/Desktop/ESW PROJECT/backend/test_runs/2026-11-29/203400_T9_46.2m_LOS_14dBm_from_2034"
+}

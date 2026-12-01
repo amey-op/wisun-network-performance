@@ -1,0 +1,6 @@
+created_at,entry_id,temp_c,humidity_pct,availability_pct,retry_count,tx_failed_count,neighbour_count,hops,uptime_s,status
+2026-11-30T10:43:32Z,3079,,,94,34,0,1,1,113,
+2026-11-30T10:43:50Z,3080,,,94,37,0,1,1,132,
+2026-11-30T10:44:25Z,3081,,,95,37,0,1,1,165,
+2026-11-30T10:44:49Z,3082,,,94,45,0,1,1,189,
+2026-11-30T10:45:16Z,3083,,,94,55,0,1,1,217,

@@ -1,82 +1,111 @@
 # Setup and Run Guide
 
-Wi-SUN performance-analysis dashboard for Team ILLUMINATI: a FastAPI backend that collects live data from a Wi-SUN
-border router and node, and a React dashboard that shows it.
+There are three ways to run it:
 
-```
-Code/
-├── backend/            FastAPI server, live-data collector, AI Tx-power model
-│   ├── api.py                  API + serves the built frontend
-│   ├── br_collector.py         reads border router (D-Bus, ping) and node (CoAP) and feeds the API
-│   ├── connection_monitor.py   connection self-test page (/connection-test) and optional UDP listener
-│   ├── knowledge.py            logs real samples, retrains the AI, changes node Tx power over CoAP
-│   ├── train_ai.py             trains the Tx-power model (random forest)
-│   ├── generate_mock_data.py   generates the synthetic dataset experiment_results.csv
-│   ├── simulate_source.py      fake data source for testing without hardware
-│   ├── static/index.html       minimal fallback page (/live) that needs no build
-│   ├── requirements.txt
-│   └── start.sh                starts the API and the collector together
-├── frontend/           React + Vite dashboard
-├── serial_bridge.py    optional: forwards serial-port lines to the API
-└── setup.md
-```
+| Mode | Where | What you need |
+|---|---|---|
+| **A. Dashboard + data only** (review / analysis) | Any computer | Python 3.10+, Node.js 18+ (22 tested) and npm |
+| **B. Remote dashboard** (how the project ran) | Laptop, border router on a Raspberry Pi elsewhere | A + ThingSpeak channel IDs/keys in `backend/thingspeak.env` |
+| **C. Border router + collector** | Raspberry Pi 5 / Linux machine with the RCP on USB | `cpcd` + `wsbrd` built from Silicon Labs, nodes running *Wi-SUN Node Monitoring* |
 
-## 1. Requirements
+Dependencies are not in the repository; install them with the commands below.
 
-| For | Needs |
-|---|---|
-| Dashboard only (demo mode) | Python 3.10+, Node.js 18+ and npm |
-| Live data | Also: the Wi-SUN border router running on this Linux machine (`cpcd` + `wsbrd`, see Silicon Labs' *Wi-SUN Linux Border Router* guide), `busctl` and `ping`, and a node running the *Wi-SUN Node Monitoring* firmware that has joined the network |
-| Map | A Google Maps JavaScript API key |
-
-## 2. Install
+## 1. Install (all modes)
 
 ```bash
-cd Code/backend
+git clone git@github.com:ESW-M26/esw-m26-32_illuminati.git
+cd esw-m26-32_illuminati/Code
+
+# Python backend
+cd backend
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r requirements.txt          # fastapi uvicorn pandas numpy scikit-learn requests pyserial aiocoap
 
+# Train the AI model (creates wisun_tx_power_ai.pkl, ~10 s)
+.venv/bin/python -c "import knowledge; print(knowledge.retrain(force=True))"
+
+# Frontend
 cd ../frontend
-cp .env.example .env          # then put your Google Maps API key in .env
+cp .env.example .env            # put a Google Maps JavaScript API key in .env (only the map needs it)
 npm install
-npm run build                 # creates frontend/dist, which the backend serves
+npm run build                   # creates frontend/dist, which the backend serves
 ```
 
-Optional: train the AI model file (otherwise the API uses a physics-based fallback for predictions):
+## 2. Run
 
-```bash
-cd Code/backend && .venv/bin/python train_ai.py
-```
-
-## 3. Run
+**A. Dashboard only**
 
 ```bash
 cd Code/backend
-./start.sh
+.venv/bin/python api.py
 ```
 
-Open **http://localhost:8000/**. `start.sh` runs `api.py` (port 8000) and `br_collector.py` together; Ctrl+C stops both.
+Open http://localhost:8000/. The AI Optimizer, campus map (test points, distances, LOS/NLOS) and guide work without
+any hardware. Live panels stay empty.
 
-- Without a border router the collector reports errors and the live panels stay empty; the rest of the dashboard still works.
-- To try the connection path without hardware: `.venv/bin/python simulate_source.py`, then open http://localhost:8000/connection-test.
-- To develop the frontend with hot reload: `cd Code/frontend && npm run dev` (the API must be running on port 8000).
+**B. Remote dashboard (live data via ThingSpeak)**
 
-## 3.1 Data written at runtime (not in git)
+```bash
+cd Code/backend
+cp thingspeak.env.example thingspeak.env      # fill in the channel IDs, read keys and the commands write key
+./start_remote.sh                             # or, on any OS:  python run_dashboard.py
+```
 
-`backend/real_telemetry.csv` (real samples for the AI), `backend/node_config.json` (per-node distance and environment),
-`backend/map_nodes.json` (map pins) and `backend/wisun_tx_power_ai.pkl` (trained model) are created on each machine.
+Open http://localhost:8000/. Samples arrive about every 1–2 min per node (ThingSpeak free-plan limit). TX-power
+changes are sent through the Commands channel and applied by the Pi.
 
-## 4. What is real and what is simulated
+**C. Raspberry Pi (border router + collector)**
 
-- **Live Telemetry, Overview, connection status, Campus Mesh map**: real data from the border router and node.
-- **Tx Power & Routing Studio** and the base of the **AI Optimizer**: computed from a model and the synthetic dataset `experiment_results.csv`. Real samples are added to the AI only after a node's true distance is set in the dashboard.
+1. Build and install `cpcd` and `wsbrd` following Silicon Labs' *Wi-SUN Linux Border Router* guide. Use region IN,
+   channel plan 40, PHY mode 3, FAN 1.1 and prefix `fd12:3456::/64` in `/etc/wsbrd.conf`.
+2. Copy `Code/backend` to `~/32_WISUN/backend` on the Pi, create the venv as in step 1 and put the **write** keys and
+   the commands read key in `thingspeak.env`.
+3. Install the services:
+
+```bash
+sudo cp ~/32_WISUN/pi/deploy/32wisun-backend.service ~/32_WISUN/pi/deploy/32wisun-collector.service /etc/systemd/system/
+sudo mkdir -p /etc/systemd/system/cpcd.service.d /etc/systemd/system/wisun-borderrouter.service.d
+sudo cp ~/32_WISUN/pi/deploy/cpcd-override.conf /etc/systemd/system/cpcd.service.d/override.conf
+sudo cp ~/32_WISUN/pi/deploy/wisun-borderrouter-override.conf /etc/systemd/system/wisun-borderrouter.service.d/override.conf
+sudo systemctl daemon-reload
+sudo systemctl enable --now cpcd wisun-borderrouter 32wisun-backend 32wisun-collector
+```
+
+4. Check with `~/32_WISUN/pi/bin/wisun status` (other commands: `wisun help`).
+
+**Without hardware:** `cd Code/backend && ./start.sh` in one terminal and `.venv/bin/python simulate_source.py` in
+another sends fake samples (see http://localhost:8000/connection-test).
+
+## 3. Rebuild the training data and retrain
+
+All raw data is in `Resources/datasets/`. To rebuild `backend/training_dataset.csv` from it and retrain:
+
+```bash
+cd Code/backend
+.venv/bin/python build_training_dataset.py
+.venv/bin/python -c "import knowledge; print(knowledge.retrain(force=True))"
+```
+
+`build_training_dataset.py` reads `../../Resources/datasets` by default; set `WISUN_DATA=/path` to use another copy.
+The running dashboard also retrains by itself when new labelled rows arrive. You can also use the AI Optimizer
+page or `POST /api/knowledge-base/retrain`.
+
+## 4. Running a test at a point (dashboard)
+
+1. Campus Mesh Topology → Test route → choose the node under test.
+2. Put the node at the point and click **Start test here** on that point. Its samples are now labelled with the
+   point's distance and LOS/NLOS.
+3. Set the TX power. The node is rebooted to apply it and is away for 1–3 min.
+4. Wait for 5+ samples per power, then click **Finish & export**. The CSVs go to `backend/test_runs/<date>/`.
 
 ## 5. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| Banner: *Backend unreachable* | `api.py` is not running. Run `./start.sh`. |
-| Banner: *No data from the collector* | `br_collector.py` stopped, or `wsbrd_cli status` fails. Check `cpcd` and `wsbrd` are running. |
-| Map shows an error | `VITE_GOOGLE_MAPS_API_KEY` missing in `frontend/.env`; rebuild with `npm run build`. |
-| `ModuleNotFoundError` | Use the venv: `.venv/bin/python …` or `./start.sh`. |
-| Node offline after changing Tx power | It reconnects; this normally takes 20–60 s. |
+| Banner *Backend unreachable* | `api.py` is not running: start it as in section 2 |
+| No live data (mode B) | Check `thingspeak.env` keys, and on the Pi `wisun status` / `wisun logs` |
+| Pi hears no nodes for a long time | `sudo systemctl restart cpcd && sleep 8 && sudo systemctl restart wisun-borderrouter` |
+| Node offline after a TX-power change | Normal for 1–3 min (reboot). At very low power it may not rejoin: bring it near the border router, set 20 dBm, power-cycle |
+| Map shows an error | Missing or over-quota `VITE_GOOGLE_MAPS_API_KEY` in `frontend/.env`; rebuild with `npm run build`. The rest of the page still works |
+| `ModuleNotFoundError` | Use the venv: `.venv/bin/python …` |
+| AI predictions look generic | The model file is missing: run the retrain command in section 1 |

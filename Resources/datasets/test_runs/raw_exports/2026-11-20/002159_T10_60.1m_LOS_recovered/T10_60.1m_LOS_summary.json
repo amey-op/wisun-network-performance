@@ -1,0 +1,39 @@
+{
+  "point": "T10",
+  "distance_m": 60.1,
+  "environment": "LOS",
+  "node_ip": "fd12:3456::8aba:74ff:fefb:4113",
+  "start": "2026-11-20 00:21:59",
+  "end": "2026-11-20 00:42:02",
+  "duration_s": 1203,
+  "labelled_rows": 13,
+  "pi_rows": 31,
+  "sensor_rows": 0,
+  "thingspeak_rows": {
+    "link": 3,
+    "health": 2,
+    "br": 0
+  },
+  "per_tx_power": {
+    "5": {
+      "rows": 18,
+      "avg_rsl_dbm": -85.0,
+      "avg_pdr_percent": 99.91,
+      "avg_etx": 1.1,
+      "avg_latency_ms": 441.44,
+      "avg_rpl_rank": 401.21,
+      "avg_hops": 3.0
+    },
+    "0": {
+      "rows": 13,
+      "avg_rsl_dbm": -85.15,
+      "avg_pdr_percent": 98.62,
+      "avg_etx": 2.77,
+      "avg_latency_ms": 1061.31,
+      "avg_rpl_rank": 580.0,
+      "avg_hops": 3.0
+    }
+  },
+  "thingspeak_cleared": "not cleared",
+  "folder": "/home/amey-patel/Desktop/ESW PROJECT/backend/test_runs/2026-11-20/002159_T10_60.1m_LOS_recovered"
+}

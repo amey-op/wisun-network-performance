@@ -1,4 +1,4 @@
-# Performancs analysis of Wi-Sun Networks
+# Performance Analysis of Wi-SUN Networks
 
 ### Team Details
 - Team Number: 12
@@ -7,161 +7,133 @@
 
 ---
 
-# Repository Instructions
-
-This repository is intended to serve as the project starter for GitHub Classroom. All team members must follow the structure and documentation requirements below to ensure the project is easy to evaluate, reproduce, and review.
-
-## 1. Repository Structure
-
-Maintain the following folders in the root directory:
-
-- `Code/` - Contains all project source code, scripts, notebooks, and related implementation files.
-- `Resources/` - Contains supporting material such as references, research papers, documents, datasets, and resource documentation.
-- `Demos/` - Contains demonstration videos, images, screenshots, or a README file with public links to the media.
-- `Presentation/` - Contains the final presentation in PDF format used for evaluation.
-
-## 2. Project Requirements
-
-1. The `Code` folder must contain all code developed for the project, including any supporting files required to run or reproduce the work.
-2. The `Demos` folder must include either:
-   - demo videos,
-   - images/screenshots, or
-   - a README file containing publicly accessible links to the demonstration material.
-3. The `Presentation` folder must include the final presentation in PDF format.
-4. All files should be organized in a clean and logical structure.
-5. Project documentation must be clear, concise, and professional.
-
-## 3. Documentation Standards
-
-Each project should include documentation that helps a reviewer understand:
-
-- the problem being addressed,
-- the approach taken,
-- the implementation details,
-- setup and execution steps,
-- assumptions and constraints,
-- results or outcomes,
-- references and external resources used.
-
-A clear guide for setup and execution should be provided in a file such as `setup.md` or equivalent documentation within the project.
-
-## 4. Reproducibility
-
-The project must be reproducible. This means that another user should be able to understand and run the project with the provided instructions.
-
-- Include setup steps.
-- Specify required tools, dependencies, and environment details.
-- Explain how to execute the application or code.
-- Document any assumptions made during implementation.
-
-## 5. AI Usage and Transparency
-
-Any use of AI tools must be clearly declared.
-
-- State where AI was used.
-- Include the prompt(s) used, where applicable.
-- Provide links to the relevant AI chat or conversation, if available.
-- Clearly mention the role of AI in the project workflow.
-
-This is required to ensure transparency and reproducibility.
-
-## 6. Submission Checklist
-
-Before submission, confirm that the repository contains:
-
-- clean and organized code,
-- complete project documentation,
-- setup or run instructions,
-- demo material and presentation,
-- properly referenced resources,
-- AI usage disclosure, if applicable.
-
----
-
-This starter repository is intended to help teams maintain consistency, professionalism, and evaluation readiness throughout the project lifecycle.
-
----
-
-# Project Documentation (Team ILLUMINATI)
-
 ## 1. Problem Statement
-Wi-SUN field networks usually run at a fixed, guessed transmit (Tx) power. A high Tx power extends range but drains
-energy, adds interference and can make the mesh reorganise; a low one saves energy but risks packet loss at distance.
-This project measures a real Wi-SUN network while Tx power is changed, and uses the data to find the lowest Tx power
-that still gives reliable delivery.
+Wi-SUN field networks usually run at a fixed, guessed transmit (TX) power. A high TX power extends range but costs
+energy, adds interference and can make the mesh reorganise; a low one saves energy but risks packet loss. This project
+measures a real Wi-SUN FAN 1.1 network on the IIIT Hyderabad campus while TX power is changed, and uses the data to
+find the lowest TX power that still gives reliable delivery at a given distance and line-of-sight condition.
 
-## 2. Approach
-- Border router: Silicon Labs xG28 Explorer Kit flashed as an RCP, driven on Linux by `cpcd` + `wsbrd`.
-- Node: xG28 Dual Band +20 dBm Radio Board (BRD4401C) on a Wi-SUN starter kit, running the Wi-SUN Node Monitoring firmware.
-- A collector reads live data from the border router (signal strength, link quality, topology), pings the node, and
-  reads the node's own statistics and Tx power over CoAP.
-- A FastAPI backend stores the data and a React dashboard shows it, lets the user change the node's Tx power
-  (with reconnect tracking), place devices on a campus map, and explains every metric in a built-in guide.
-- Real readings are logged and used to retrain a Tx-power recommendation model.
+## 2. System
 
-## 3. What is in this repository
+```
+ Wi-SUN nodes (xG28, BRD4401C)  ──RF 865 MHz──►  Border router on the terrace           ──►  ThingSpeak  ──►  Dashboard (any laptop)
+ Node Monitoring firmware                         Raspberry Pi 5 + xG28 RCP (USB)              4 channels       FastAPI + React
+ CoAP: stats, TX power, sensor                    cpcd + wsbrd, collector, backend, CSV log   (link, health,   map, live view, tests,
+                                                                                                BR, commands)    AI TX-power optimizer
+```
+
+| Part | Hardware / software |
+|---|---|
+| Border router | Raspberry Pi 5 (Debian), Silicon Labs xG28 board as RCP over USB, `cpcd` + `wsbrd` 2.10, region IN, channel plan 40, PHY mode 3 |
+| Nodes | xG28 Dual Band +20 dBm radio boards (BRD4401C) running *Wi-SUN Node Monitoring*; one with an Si7021 temperature/humidity sensor |
+| Collector (Pi) | `br_collector.py`: every 10 s pings each node, reads its statistics, rank, parent and TX power over CoAP, saves every sample to CSV and uploads to ThingSpeak |
+| TX-power control | Dashboard → ThingSpeak *Commands* channel → `tx_relay.py` on the Pi → CoAP to the node (saved to NVM, node rebooted so the new power is applied) |
+| Dashboard | `api.py` (FastAPI) + React frontend: live telemetry, campus map with test route, test runner/exporter, AI optimizer, guide |
+| AI model | Random forest (`train_ai.py`) on distance, TX power and LOS/NLOS → predicts RSL, MAC success, ETX, latency, parent changes and hops; recommends the lowest TX power that meets a target success rate |
+
+## 3. Experiments
+
+**Static deployment (20 Nov → 1 Dec 2026):** nodes left in place for days, every 10 s sample kept.
+
+| Node | Distance to BR | Environment | TX power over time |
+|---|---|---|---|
+| 8063 | 6.2 m | LOS | 20 → 14 → 10 dBm |
+| 6a4b | 28.0 m | LOS | 20 dBm (0 dBm 22–29 Nov) |
+| 4113 | 85.0 m | LOS | 20 → 14 dBm |
+| 695a | 65.0 m | NLOS (always 2 hops via 6a4b) | 20 dBm |
+| 86d0 | 65.0 m (695a's spot, 20–29 Nov) | NLOS | 20 dBm |
+
+**Test route (dynamic, 20–30 Nov 2026):** one node carried to each point; at each point the TX power was stepped
+(20, 14, 10, 5, 0 dBm) with about 5 samples per power.
+
+| Point | Distance | Env | | Point | Distance | Env |
+|---|---|---|---|---|---|---|
+| T1 | 83.1 m | LOS | | T4 | 36.5 m | NLOS |
+| T2 | 68.1 m | LOS | | T5 | 21.5 m | NLOS |
+| T3 | 52.0 m | LOS | | T7 | 20.1 m | NLOS |
+| T10 | 60.5 m | LOS | | T8 | 30.6 m | NLOS |
+| | | | | T9 | 46.2 m | NLOS |
+
+Distances are measured from the border-router pin to each point on the campus map. The border router is on a
+terrace: the far points look at it at a shallow angle and see it clearly (LOS), while the nearer points look up
+steeply past the building edge and trees (NLOS).
+
+## 4. Results
+
+- **LOS links work at 10 dBm.** At T1–T3 and for the static LOS nodes, MAC success stayed at 96–100 % at 10 dBm,
+  so 20 dBm is not needed. 10 dBm draws 35 mA against 125 mA at 20 dBm (72 % less).
+- **NLOS links need 14–20 dBm**, and distance matters less than obstruction. The closest test points (T5 at 21.5 m,
+  T8 at 30.6 m) were weaker than T1 at 83 m, and T9 (46 m) stayed below 70 % success even at 20 dBm.
+- **The mesh routes around weak links.** Nodes choose parents by total path cost (ETX), not by "direct if possible":
+  T4, T7 and T8 went through other nodes (2–3 hops) at some powers, 695a always routes through 6a4b, and lowering
+  8063 to 10 dBm made nearby nodes re-route briefly while it rejoined.
+- **Measurement detail:** the node reports MAC success cumulatively since it started, so in the short test windows
+  the value still carried the previous power level. For the test-route data the success rate is rebuilt per interval
+  (see `Code/backend/build_training_dataset.py`). Example: T1 at 20 dBm reads 96.7 % cumulative but 100 % per interval.
+
+Model recommendations (target ≥ 95 % success):
+
+| Where | Recommended TX power |
+|---|---|
+| T1, T2, T3, T10, static LOS nodes | 10 dBm |
+| T4, T7 (NLOS) | 14 dBm |
+| T5, T8, T9 (NLOS) | 20 dBm (T8 and T9 still fall short) |
+
+The model reproduces the measured points well, but it only knows the places and powers that were measured
+(5–85 m): for a power never tried at a place it borrows from other places.
+
+## 5. Repository Layout
+
 | Folder | Content |
 |---|---|
-| `Code/backend/` | FastAPI server, live-data collector, AI model code, start script |
-| `Code/frontend/` | React + Vite dashboard (Overview, Live Telemetry, Campus Map, Tx Power Studio, AI Optimizer, Presentations, Guide) |
-| `Code/setup.md` | Full setup and troubleshooting guide |
-| `Presentation/` | Presentation 1 (13-08-2026), Progress Updates (03-09-2026, 17-09-2026) as PDF |
+| [`Code/`](Code/) | All source code: backend, frontend, Raspberry Pi services. See [`Code/README.md`](Code/README.md) |
+| [`Code/setup.md`](Code/setup.md) | Installation, running, retraining and troubleshooting |
+| [`Resources/datasets/`](Resources/datasets/) | All collected data: test-route exports, static deployment, raw ThingSpeak exports, the Pi's full 10 s log |
+| [`Resources/`](Resources/) | References |
+| [`Demos/`](Demos/) | Photos of the deployment |
+| [`Presentation/`](Presentation/) | Presentations (PDF) |
 
-## 4. How to Run
-Full details are in [`Code/setup.md`](Code/setup.md). In short:
+## 6. How to Run (short version; details in [`Code/setup.md`](Code/setup.md))
 
-**Requirements:** Linux, Python 3.10+, Node.js 18+ and npm. For live data: the border router running on this machine
-(`cpcd` + `wsbrd`) and a node running Wi-SUN Node Monitoring that has joined the network. The map needs a Google Maps API key.
-
-**Install (once):**
 ```bash
+# backend
 cd Code/backend
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
+.venv/bin/python -c "import knowledge; print(knowledge.retrain(force=True))"   # trains the AI model
 
+# frontend
 cd ../frontend
-cp .env.example .env      # add your Google Maps API key
+cp .env.example .env          # put a Google Maps API key in it (map only)
 npm install
 npm run build
+
+# dashboard reading live data from ThingSpeak
+cd ../backend
+cp thingspeak.env.example thingspeak.env    # fill in channel IDs and keys
+./start_remote.sh                           # open http://localhost:8000/
 ```
 
-**Start the border router (live data only, needs sudo):**
-```bash
-sudo cpcd --conf /usr/local/etc/cpcd.conf
-sudo wsbrd -F /etc/wsbrd.conf
-```
+## 7. Assumptions and Constraints
+- A new TX power is applied only when the node (re)joins, so every change reboots the node (1–3 min away).
+- MAC success is cumulative since the node started; per-interval values are derived for the test-route data.
+- In multi-hop rows the RSL is the link to the parent node, not to the border router.
+- ThingSpeak's free plan allows one write per channel every 20 s, so ThingSpeak holds about one sample per node every
+  1–2 min; the Pi's own CSV keeps every 10 s sample.
+- Only node 4113 carried a working Si7021 sensor (22–29 Nov); later firmware on it did not include the sensor.
+- The AI Optimizer's starting dataset (`experiment_results.csv`) is simulated (87–321 m); all real predictions in the
+  measured range (5–85 m) come from the collected data.
 
-**Run the dashboard:**
-```bash
-cd Code/backend
-./start.sh
-```
-Open http://localhost:8000/ . Without a border router the dashboard still opens, but the live panels stay empty.
-
-**Expected behaviour:** the Overview page shows a green "Everything is working" verdict, and Live Telemetry shows the
-node's Tx power, signal strength, delivery success and response time updating every few seconds. Changing Tx power
-shows a progress card until the node reconnects and confirms the new value.
-
-## 5. Assumptions and Constraints
-- Live data needs the hardware above and a Linux machine running `cpcd`/`wsbrd`.
-- The node's Tx power is applied when it (re)joins the network, so a change takes roughly 20–60 s.
-- Node distance and line-of-sight are entered by the user; real readings only train the AI after a true distance is set.
-- The Tx Power & Routing Studio charts and the starting dataset of the AI Optimizer are simulated
-  (`Code/backend/experiment_results.csv`, generated by `generate_mock_data.py`); the Overview, Live Telemetry,
-  Campus Map and connection status use real measurements.
-
-## 6. Results and Status
-- Border router and node set up, joined and verified (see presentations).
-- Live monitoring dashboard working with real data, including remote Tx power control.
-- Campus deployment, data collection and final analysis are the remaining steps.
-
-## 7. AI Usage Declaration
+## 8. AI Usage Declaration
 The code in the `Code/` folder was generated by an AI assistant (Claude, via Claude Code) following our
-instructions. We reviewed it, ran it on our hardware, and tested and verified that it works as described.
-The prompts were our own task instructions to the assistant (for example: build the dashboard, connect it to the
-border router and node, add Tx power control, the campus map, the guide and the presentation viewer).
+instructions, and the assistant also helped analyse the collected data. We reviewed the code, ran it on our hardware,
+and tested and verified that it works as described. The prompts were our own task instructions to the assistant (for
+example: build the dashboard, connect it to the border router and nodes, add TX-power control, the campus map and
+test route, move the border router to a Raspberry Pi with ThingSpeak upload, organise and analyse the test data, and
+train the TX-power model on it).
 
-## 8. References
-- Silicon Labs, Wi-SUN Linux Border Router with CPCd over UART: https://docs.silabs.com/wisun/latest/wisun-linux-border-router/cpcd-uart-with-wsbrd
+## 9. References
+- Silicon Labs, Wi-SUN Linux Border Router with CPCd: https://docs.silabs.com/wisun/latest/wisun-linux-border-router/cpcd-uart-with-wsbrd
 - Silicon Labs `wisun-br-linux`: https://github.com/SiliconLabs/wisun-br-linux
 - Silicon Labs Simplicity Studio / Wi-SUN SDK example projects (RCP, Node Monitoring)
+- ThingSpeak REST API: https://www.mathworks.com/help/thingspeak/

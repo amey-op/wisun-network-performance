@@ -1,0 +1,182 @@
+"""Build the AI training set from ALL real data (Pi 10 s log + every ThingSpeak export).
+
+Static rows are kept exactly as recorded. Only the dynamic test rows (T-points) get the interval fix below.
+
+Why: the node only reports MAC success cumulatively since it started (and ETX/RSL are smoothed). In the tests we changed
+power every ~5 samples, often without a reboot, so the cumulative value still carried the earlier power levels. Here the
+success rate is rebuilt PER INTERVAL, only inside one power level of one boot:
+
+  ThingSpeak gives, per node sample: cumulative failed frames (health field5), cumulative MAC success % (link field7) and
+  uptime (health field8). Per boot the frame rate r = failed / (1 - mac/100) / uptime (median over precise points).
+  For every Pi row: frames(t) = r * (t - boot), failed(t) = frames * (1 - pdr_cum/100);
+  pdr_percent = 1 - d(failed) / d(frames) over the last WINDOW_S seconds at the same power in the same boot.
+  The first row after a boot uses the cumulative value (it is exact then); otherwise a row with no earlier row in its
+  window takes the next row's value. pdr_method says which applied; pdr_cumulative_percent keeps the original.
+
+Locations (map distances, LOS/NLOS) come from the static deployment and the test windows in test_runs/all_runs.csv.
+Rows with no known location are kept with distance_m = 0 (not trainable). The other team's node (…8870) is left out.
+Usage: python build_training_dataset.py   ->  training_dataset.csv
+"""
+import glob
+import os
+
+import numpy as np
+import pandas as pd
+
+from thingspeak_map import MIN_VALID_ID, ip_from_node_id
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WINDOW_S = 120
+OUT = os.path.join(HERE, "training_dataset.csv")
+# where the raw data lives: $WISUN_DATA, else next to this file (lab laptop), else the repository's Resources/datasets
+DATA = os.environ.get("WISUN_DATA") or (HERE if os.path.exists(os.path.join(HERE, "archive", "pi", "real_telemetry.csv"))
+                                        else os.path.normpath(os.path.join(HERE, "..", "..", "Resources", "datasets")))
+
+POINTS = {"T1": (83.1, "LOS"), "T2": (68.1, "LOS"), "T3": (52.0, "LOS"), "T10": (60.5, "LOS"),
+          "T4": (36.5, "NLOS"), "T5": (21.5, "NLOS"), "T7": (20.1, "NLOS"), "T8": (30.6, "NLOS"), "T9": (46.2, "NLOS")}
+# static spots: (node suffix, from, to, distance, env, zone)
+STATIC = [("86d0", "2026-11-20 00:52", "2026-11-29 10:53", 65.0, "NLOS", "STATIC (695a spot)"),
+          ("4113", "2026-11-20 01:25", "2099-01-01", 85.0, "LOS", "STATIC"),
+          ("6a4b", "2000-01-01", "2099-01-01", 28.0, "LOS", "STATIC"),
+          ("8063", "2000-01-01", "2099-01-01", 6.2, "LOS", "STATIC"),
+          ("695a", "2000-01-01", "2099-01-01", 65.0, "NLOS", "STATIC")]
+IGNORE = ("8870",)
+
+
+def load_thingspeak():
+    files = sorted(set(glob.glob(os.path.join(DATA, "archive", "thingspeak_link.csv")) +
+                       glob.glob(os.path.join(DATA, "test_runs/ORGANISED/STATIC/*/raw_thingspeak/*linkquality.csv"))))
+    out = []
+    for lf in files:
+        hf = lf.replace("thingspeak_link", "thingspeak_health").replace("linkquality", "nodehealth")
+        if not os.path.exists(hf):
+            continue
+        L, H = pd.read_csv(lf), pd.read_csv(hf)
+        for d in (L, H):
+            d["t"] = pd.to_datetime(d.created_at, utc=True).dt.tz_convert("Asia/Kolkata").dt.tz_localize(None)
+        m = pd.merge_asof(L.sort_values("t"), H.sort_values("t")[["t", "field4", "field5", "field8"]], on="t",
+                          tolerance=pd.Timedelta("5s"), direction="nearest", suffixes=("", "_h"))
+        m = m[pd.to_numeric(m.field8, errors="coerce") >= MIN_VALID_ID]
+        out.append(pd.DataFrame({"t": m.t, "node_id": [ip_from_node_id(int(x)) for x in m.field8],
+                                 "mac": pd.to_numeric(m.field7, errors="coerce"),
+                                 "failed": pd.to_numeric(m.field5_h, errors="coerce"),
+                                 "retries": pd.to_numeric(m.field4_h, errors="coerce"),
+                                 "uptime": pd.to_numeric(m.field8_h, errors="coerce")}))
+    ts = pd.concat(out).dropna(subset=["uptime"]).drop_duplicates(["t", "node_id"]).sort_values(["node_id", "t"])
+    return ts
+
+
+def boots_and_rates(ts):
+    """Per node: list of (boot_time, frames_per_s)."""
+    res = {}
+    for nid, g in ts.groupby("node_id"):
+        g = g.copy()
+        g["boot"] = g.t - pd.to_timedelta(g.uptime, unit="s")
+        g = g.sort_values("boot")
+        g["bid"] = (g.boot.diff() > pd.Timedelta("120s")).cumsum()      # same boot within 2 min of jitter
+        node_rates = []
+        segs = []
+        for _, s in g.groupby("bid"):
+            ok = s[(s.failed > 0) & (s.mac < 100) & (s.uptime > 60)]
+            precise = ok[(100 - ok.mac) >= 0.5]
+            use = precise if len(precise) else ok
+            r = float(np.median(use.failed / (1 - use.mac / 100) / use.uptime)) if len(use) else np.nan
+            segs.append([s.boot.min(), r])
+            if not np.isnan(r):
+                node_rates.append(r)
+        fallback = float(np.median(node_rates)) if node_rates else np.nan
+        res[nid] = [(b, r if not np.isnan(r) else fallback) for b, r in segs]
+    return res
+
+
+def label(pi):
+    pi["distance_m"], pi["environment"], pi["zone"] = 0.0, "LOS", ""
+    suf = pi.node_id.str[-4:]
+    for n, a, b, d, e, z in STATIC:
+        m = (suf == n) & (pi.t >= a) & (pi.t < b)
+        pi.loc[m, ["distance_m", "environment", "zone"]] = [d, e, z]
+    # all_runs.csv has two layouts (with/without duration_s); the node stays at a point from its first to its last
+    # export there, including the minutes spent waiting for a power change, so the whole span is labelled
+    import csv
+    spans = {}
+    with open(os.path.join(DATA, "test_runs", "all_runs.csv")) as f:
+        for row in list(csv.reader(f))[1:]:
+            point = row[3] if row[2].isdigit() else row[2]
+            node = next((x for x in row if x.startswith("fd12:")), None)
+            if point not in POINTS or not node:
+                continue
+            a, b = pd.Timestamp(row[0]), pd.Timestamp(row[1])
+            s = spans.setdefault((node, point), [a, b])
+            s[0], s[1] = min(s[0], a), max(s[1], b)
+    for (node, point), (a, b) in spans.items():
+        d, e = POINTS[point]
+        m = (pi.node_id == node) & (pi.t >= a) & (pi.t <= b)
+        pi.loc[m, ["distance_m", "environment", "zone"]] = [d, e, point]
+    return pi
+
+
+def interval_pdr(pi, boots):
+    pi["pdr_cumulative_percent"] = pi.pdr_percent
+    pi["pdr_method"] = "cumulative (no counter data)"
+    pi["boot"] = pd.NaT
+    pi["rate"] = np.nan
+    for nid, idx in pi.groupby("node_id").groups.items():
+        bl = boots.get(nid)
+        if not bl:
+            continue
+        bt = pd.Series([b for b, _ in bl]); rt = [r for _, r in bl]
+        t = pi.loc[idx, "t"]
+        k = np.searchsorted(bt.values, t.values, side="right") - 1
+        valid = k >= 0
+        pi.loc[idx[valid], "boot"] = bt.values[k[valid]]
+        pi.loc[idx[valid], "rate"] = np.array(rt)[k[valid]]
+    pi.loc[~pi.zone.isin(list(POINTS)), "pdr_method"] = "as recorded (static / not at a test point)"
+    has = pi.boot.notna() & pi.rate.notna() & pi.pdr_percent.notna() & pi.zone.isin(list(POINTS))   # dynamic tests only
+    p = pi[has].copy()
+    p["frames"] = p.rate * (p.t - p.boot).dt.total_seconds()
+    p["failed"] = p.frames * (1 - p.pdr_percent / 100)
+    p["grp"] = p.node_id + "|" + p.boot.astype(str) + "|" + p.tx_power_dbm.astype(str)
+    p = p.sort_values(["grp", "t"])
+    newv, meth = pd.Series(np.nan, index=p.index), pd.Series("", index=p.index)
+    for _, g in p.groupby("grp", sort=False):
+        tt = g.t.values; fr = g.frames.values; fa = g.failed.values
+        j0 = np.searchsorted(tt, tt - np.timedelta64(WINDOW_S, "s"), side="left")
+        vals = np.full(len(g), np.nan); ms = np.array([""] * len(g), dtype=object)
+        for i in range(len(g)):
+            j = j0[i]
+            if j < i and fr[i] - fr[j] > 0:
+                vals[i] = 100 * (1 - (fa[i] - fa[j]) / (fr[i] - fr[j])); ms[i] = "interval"
+        first = (g.t.iloc[0] - g.boot.iloc[0]).total_seconds() < 300
+        if np.isnan(vals[0]) and first:
+            vals[0] = g.pdr_percent.iloc[0]; ms[0] = "since boot (exact)"
+        s = pd.Series(vals).bfill()
+        filled = np.isnan(vals) & s.notna().values
+        ms[filled] = "interval (next row)"
+        s = s.fillna(g.pdr_percent.reset_index(drop=True))
+        ms[ms == ""] = "cumulative (single row)"
+        newv.loc[g.index] = s.clip(0, 100).round(2).values
+        meth.loc[g.index] = ms
+    pi.loc[newv.index, "pdr_percent"] = newv
+    pi.loc[meth.index, "pdr_method"] = meth
+    return pi.drop(columns=["boot", "rate"])
+
+
+def build():
+    pi = pd.read_csv(os.path.join(DATA, "archive", "pi", "real_telemetry.csv"))
+    pi["t"] = pd.to_datetime(pi.timestamp)
+    pi = pi[~pi.node_id.str[-4:].isin(IGNORE)].copy()
+    pi = label(pi)
+    pi = interval_pdr(pi, boots_and_rates(load_thingspeak()))
+    pi["link_grade"] = np.where((pi.pdr_percent >= 95) & (pi.etx <= 1.2), "A", np.where(pi.pdr_percent >= 85, "B", "C"))
+    pi = pi.sort_values("t").drop(columns=["t"])
+    pi.to_csv(OUT, index=False)
+    return pi
+
+
+if __name__ == "__main__":
+    d = build()
+    print(f"{len(d)} rows -> {OUT}")
+    print(d.pdr_method.value_counts().to_string())
+    print(d[d.distance_m > 0].groupby([d.node_id.str[-4:], "zone", "distance_m", "environment", "tx_power_dbm"])
+          .agg(rows=("pdr_percent", "size"), pdr_interval=("pdr_percent", "mean"),
+               pdr_cumulative=("pdr_cumulative_percent", "mean"), hops=("hop_count", "mean")).round(2).to_string())

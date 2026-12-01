@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
-import { AreaChart, Area, ResponsiveContainer, YAxis, Tooltip } from 'recharts';
+import { AreaChart, Area, LineChart, Line, ResponsiveContainer, YAxis, Tooltip } from 'recharts';
 import {
   Activity, AlertTriangle, ArrowRight, Brain, Check, CheckCircle2, ChevronDown, ChevronUp, Clock, Copy, Cpu, Database,
-  Gauge, Loader2, Radio, RefreshCw, Router, Send, Server, SlidersHorizontal, Wifi, WifiOff, Zap,
+  Droplets, Gauge, Loader2, Radio, RefreshCw, Router, Send, Server, SlidersHorizontal, Thermometer, Wifi, WifiOff, Zap,
 } from 'lucide-react';
 import { Info } from './Info';
 import { txBus } from './txBus';
 import './LivePanel.css';
 
-const API = 'http://127.0.0.1:8000/api';
+const API = import.meta.env.VITE_API_BASE || '/api';
 const PRESETS = [0, 5, 10, 14, 20];
 const MA = { 10: 35, 14: 58, 20: 125 };            // measured active-TX current from the project's data
 const RECONNECT_TIMEOUT_S = 120;
@@ -37,7 +37,7 @@ function ConnectionBanner({ net, conn, err, tracking }) {
   const collectorOk = !err && collectorAge != null && collectorAge < 12;
 
   let tone = 'ok', title = 'All links up', text = `${up} of ${nodes.length} node${nodes.length === 1 ? '' : 's'} responding through the border router.`, Icon = Wifi;
-  if (err) { tone = 'bad'; title = 'Backend unreachable'; text = 'The dashboard cannot reach the API on 127.0.0.1:8000. Is api.py running?'; Icon = WifiOff; }
+  if (err) { tone = 'bad'; title = 'Backend unreachable'; text = 'The dashboard cannot reach the backend API. Is api.py running on the Pi?'; Icon = WifiOff; }
   else if (!collectorOk) { tone = 'warn'; title = 'No data from the collector'; text = collectorAge == null ? 'Waiting for br_collector.py to send the first reading.' : `Last reading ${Math.round(collectorAge)} s ago — br_collector.py may have stopped.`; Icon = AlertTriangle; }
   else if (tracking) { tone = 'warn'; title = 'Node is reconnecting'; text = 'Waiting for the node to leave and rejoin the Wi-SUN network — progress below.'; Icon = Loader2; }
   else if (!br || !br.alive) { tone = 'bad'; title = 'Border router not responding'; text = 'wsbrd / cpcd may be down.'; Icon = WifiOff; }
@@ -52,7 +52,7 @@ function ConnectionBanner({ net, conn, err, tracking }) {
         <div><h3>{title}</h3><p>{text}</p></div>
       </div>
       <div className="lp-chain">
-        <Link icon={Server} name="Backend API" term="backend" tone={err ? 'bad' : 'ok'} value={err ? 'Unreachable' : 'Connected'} sub="127.0.0.1:8000" />
+        <Link icon={Server} name="Backend API" term="backend" tone={err ? 'bad' : 'ok'} value={err ? 'Unreachable' : 'Connected'} sub={location.host} />
         <ArrowRight size={14} className="lp-arrow" />
         <Link icon={Activity} name="Collector" term="collector" tone={collectorOk ? 'ok' : 'warn'} value={collectorOk ? 'Streaming' : 'Stalled'}
           sub={collectorAge == null ? 'no data yet' : `last data ${collectorAge.toFixed(1)} s ago`} />
@@ -116,17 +116,35 @@ function Tracker({ tr, now, onClose }) {
 }
 
 /* ------------------------------------------------------------------ tx power control */
-function TxControl({ d, busy, onRequest }) {
+function TxControl({ d, nodes, busy, onSelect, onRequest }) {
   const cur = d.metrics?.tx_power_dbm;
   const [sel, setSel] = useState(null);
+  const [all, setAll] = useState(false);
+  const online = (nodes || []).filter((n) => n.alive);
   useEffect(() => { if (txBus.value != null) { setSel(txBus.value); txBus.value = null; } }, []);
   const value = sel ?? (cur != null ? Math.round(cur) : 14);
-  const same = cur != null && Math.abs(cur - value) < 0.05;
-  const disabled = busy || !d.alive || same;
+  const same = all ? online.every((n) => n.metrics?.tx_power_dbm != null && Math.abs(n.metrics.tx_power_dbm - value) < 0.05)
+    : cur != null && Math.abs(cur - value) < 0.05;
+  const disabled = busy || (all ? online.length === 0 : !d.alive) || same;
   return (
     <div className="lp-card lp-col" data-tour="tx-control">
       <div className="lp-panel-title"><Zap size={15} color="#a78bfa" /> Transmit power <Info term="tx_power" size={13} /></div>
       <p className="lp-help">Applies to the node&apos;s radio. The node saves the value, disconnects and rejoins the network to apply it.</p>
+      {nodes && nodes.length > 1 && (
+        <div className="lp-field">
+          <div>
+            <label htmlFor="tx-node">Node</label>
+            <select id="tx-node" className="lp-input" value={d.ip} onChange={(e) => onSelect(e.target.value)} disabled={busy || all}>
+              {nodes.map((n) => <option key={n.ip} value={n.ip}>…{n.ip.slice(-9)} · {n.alive ? `${fmt(n.metrics?.tx_power_dbm)} dBm` : 'offline'}</option>)}
+            </select>
+          </div>
+        </div>
+      )}
+      {online.length > 1 && (
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: '.85rem' }}>
+          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} disabled={busy} /> Apply to all {online.length} online nodes
+        </label>
+      )}
       <div className="lp-presets" role="group" aria-label="Tx power presets">
         {PRESETS.map((p) => (
           <button key={p} className={`lp-preset ${value === p ? 'sel' : ''} ${cur === p ? 'cur' : ''}`} onClick={() => setSel(p)} disabled={busy}>
@@ -135,10 +153,10 @@ function TxControl({ d, busy, onRequest }) {
         ))}
       </div>
       <input className="lp-slider" type="range" min="0" max="20" step="1" value={value} onChange={(e) => setSel(Number(e.target.value))} disabled={busy} aria-label="Tx power dBm" />
-      <button className="lp-btn lp-push" disabled={disabled} onClick={() => onRequest(value)}>
-        {busy ? <><Loader2 size={15} className="lp-spin" /> Reconnecting…</> : <><Send size={15} /> {same ? `Already at ${value} dBm` : `Apply ${value} dBm`}</>}
+      <button className="lp-btn lp-push" disabled={disabled} onClick={() => onRequest(value, all)}>
+        {busy ? <><Loader2 size={15} className="lp-spin" /> Reconnecting…</> : <><Send size={15} /> {same ? `Already at ${value} dBm` : all ? `Apply ${value} dBm to ${online.length} nodes` : `Apply ${value} dBm`}</>}
       </button>
-      {!d.alive && !busy && <div className="lp-msg">Node is offline — Tx power can be changed once it is reachable.</div>}
+      {!d.alive && !busy && !all && <div className="lp-msg">Node is offline — Tx power can be changed once it is reachable.</div>}
     </div>
   );
 }
@@ -180,6 +198,8 @@ function DeviceCard({ d, tracking }) {
   const rslTone = m.rsl_dbm == null ? '' : m.rsl_dbm > -70 ? 'good' : m.rsl_dbm > -85 ? 'warn' : 'bad';
   const pdrTone = m.mac_tx_success_pct == null ? '' : m.mac_tx_success_pct >= 95 ? 'good' : m.mac_tx_success_pct >= 85 ? 'warn' : 'bad';
   const copy = () => { navigator.clipboard?.writeText(d.ip); setCopied(true); setTimeout(() => setCopied(false), 1500); };
+  const envData = (d.history || []).filter((h) => h.temp_c != null || h.humidity_pct != null)
+    .map((h, k) => ({ k, temp: h.temp_c, rh: h.humidity_pct }));
   const Stat = ({ label, value, unit, sub, tone = '', icon: I, term }) => (
     <div className={`lp-stat ${tone}`}><div className="lp-stat-label">{I && <I size={12} />}{label}{term && <Info term={term} size={12} />}</div>
       <div className="lp-stat-val">{value}{unit && value !== '—' && <small>{unit}</small>}</div><div className="lp-stat-sub">{sub || ' '}</div></div>
@@ -210,11 +230,14 @@ function DeviceCard({ d, tracking }) {
         <>
           <div className="lp-hero" data-tour="node-metrics">
             <Stat label="Transmit power" term="tx_power" value={fmt(m.tx_power_dbm)} unit="dBm" sub={m.tx_power_dbm != null && MA[m.tx_power_dbm] ? `≈ ${MA[m.tx_power_dbm]} mA active` : 'read from node'} icon={Zap} tone="accent" />
-            <Stat label="Signal strength" term="rsl" value={fmt(m.rsl_dbm)} unit="dBm" sub={`node hears router at ${fmt(m.rsl_adv_dbm, ' dBm')}`} icon={Wifi} tone={rslTone} />
+            <Stat label="Signal strength" term="rsl" value={fmt(m.rsl_dbm)} unit="dBm" sub={`RSL in (router hears node) · RSL out ${fmt(m.rsl_out_dbm, ' dBm')} (node hears router)`} icon={Wifi} tone={rslTone} />
             <Stat label="Delivery success" term="pdr" value={fmt(m.mac_tx_success_pct, '', 1)} unit="%" sub={`${fmt(m.tx_count)} frames sent`} icon={CheckCircle2} tone={pdrTone} />
             <Stat label="Tries per packet" term="etx" value={fmt(m.etx, '', 2)} sub="1.00 = perfect link" icon={Activity} />
             <Stat label="Response time" term="rtt" value={fmt(d.rtt_last_ms, '', 0)} unit="ms" sub={`avg ${fmt(d.rtt_avg_ms, ' ms', 0)} · loss ${fmt(d.loss_pct, '%')}`} icon={Clock} />
-            <Stat label="Link quality" term="lqi" value={fmt(m.lqi)} sub={`RSSI ${fmt(m.rssi_dbm, ' dBm')}`} icon={Gauge} />
+            <Stat label="Link quality" term="lqi" value={fmt(m.lqi)} sub="0–255, higher is cleaner" icon={Gauge} />
+            <Stat label="Network rank" term="rpl_rank" value={fmt(m.rpl_rank)} sub="lower = closer to the router (router = 128)" icon={Activity} />
+            {m.temp_c != null && <Stat label="Temperature" value={fmt(m.temp_c, '', 1)} unit="°C" sub="Si7021 sensor on the node" icon={Thermometer} tone="accent" />}
+            {m.humidity_pct != null && <Stat label="Humidity" value={fmt(m.humidity_pct, '', 1)} unit="%" sub="relative humidity" icon={Droplets} tone="accent" />}
           </div>
           <div className="lp-spark" aria-label="Ping round-trip history">
             <ResponsiveContainer width="100%" height="100%">
@@ -226,6 +249,22 @@ function DeviceCard({ d, tracking }) {
               </AreaChart>
             </ResponsiveContainer>
           </div>
+          {envData.length > 1 && (
+            <>
+              <div className="lp-spark" aria-label="Temperature and humidity history">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={envData} margin={{ top: 6, right: 6, left: 6, bottom: 0 }}>
+                    <YAxis yAxisId="t" hide domain={['dataMin - 1', 'dataMax + 1']} />
+                    <YAxis yAxisId="h" hide orientation="right" domain={['dataMin - 2', 'dataMax + 2']} />
+                    <Tooltip formatter={(v, n) => (n === 'temp' ? [`${v} °C`, 'Temperature'] : [`${v} %`, 'Humidity'])} labelFormatter={() => ''} contentStyle={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-strong)', borderRadius: 8, fontSize: 12 }} />
+                    <Line yAxisId="t" type="monotone" dataKey="temp" stroke="#f59e0b" strokeWidth={1.8} dot={false} isAnimationActive={false} connectNulls />
+                    <Line yAxisId="h" type="monotone" dataKey="rh" stroke="#38bdf8" strokeWidth={1.8} dot={false} isAnimationActive={false} connectNulls />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="lp-stat-sub" style={{ textAlign: 'center' }}>Temperature (orange) · Humidity (blue)</div>
+            </>
+          )}
         </>
       )}
     </div>
@@ -273,14 +312,16 @@ function Knowledge({ kb, reload }) {
 }
 
 /* ------------------------------------------------------------------ confirm modal */
-function ConfirmModal({ from, to, onCancel, onConfirm }) {
+function ConfirmModal({ from, to, count = 1, onCancel, onConfirm }) {
   useEffect(() => { const k = (e) => e.key === 'Escape' && onCancel(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onCancel]);
   return (
     <div className="lp-modal-bg" onClick={onCancel}>
       <div className="lp-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <h4><Zap size={18} color="#a78bfa" /> Change transmit power?</h4>
         <div className="lp-diff"><div><small>current</small>{fmt(from)}<span style={{ fontSize: '.8rem', color: 'var(--text-muted)' }}> dBm</span></div><ArrowRight size={18} color="var(--text-muted)" /><div><small>new</small>{to}<span style={{ fontSize: '.8rem', color: 'var(--text-muted)' }}> dBm</span></div></div>
-        <p>The node will save the setting and <b>disconnect from the network</b>, then rejoin. Expect it to be offline for roughly 20–60 seconds. The dashboard will track the reconnection and confirm when it is back.</p>
+        {count > 1
+          ? <p><b>{count} online nodes</b> will each save the setting and may <b>disconnect from the network</b> briefly, then rejoin. They are changed one after another, about 20 seconds apart. Each node card updates when that node is back.</p>
+          : <p>The node will save the setting and <b>disconnect from the network</b>, then rejoin. Expect it to be offline for roughly 20–60 seconds. The dashboard will track the reconnection and confirm when it is back.</p>}
         <div className="lp-modal-actions"><button className="lp-btn ghost" onClick={onCancel}>Cancel</button><button className="lp-btn" onClick={onConfirm}>Apply &amp; reconnect</button></div>
       </div>
     </div>
@@ -294,7 +335,9 @@ export default function LivePanel() {
   const [kb, setKb] = useState(null);
   const [err, setErr] = useState(false);
   const [tr, setTr] = useState(null);           // active / last reconnect tracker
-  const [ask, setAsk] = useState(null);         // pending confirmation {ip, dbm}
+  const [ask, setAsk] = useState(null);         // pending confirmation {ip, dbm, all}
+  const [selIp, setSelIp] = useState(null);     // node chosen in the Transmit power panel
+  const [allMsg, setAllMsg] = useState(null);    // result of an 'apply to all' request
   const [now, setNow] = useState(Date.now());
   const trRef = useRef(null); trRef.current = tr;
 
@@ -345,10 +388,24 @@ export default function LivePanel() {
     }
   };
 
+  const startAll = async (dbm) => {
+    const ips = (net?.devices || []).filter((x) => x.role === 'node' && x.alive).map((x) => x.ip);
+    setAsk(null);
+    setAllMsg({ text: `Sending ${dbm} dBm to ${ips.length} nodes…` });
+    try {
+      await axios.post(`${API}/nodes/tx-power`, { dbm, ips });
+      setAllMsg({ text: `Tx power ${dbm} dBm queued for ${ips.length} nodes. They are changed one after another (about 20 s apart); each node card updates when that node is back.` });
+    } catch (e) {
+      setAllMsg({ text: e.response?.data?.detail || 'Could not queue the change.', bad: true });
+    }
+    setTimeout(() => setAllMsg(null), 120000);
+  };
+
   const devices = net?.devices || [];
   const nodes = devices.filter((d) => d.role === 'node');
   const br = devices.find((d) => d.role === 'border_router');
   const primary = nodes[0];
+  const target = nodes.find((x) => x.ip === selIp) || nodes.find((x) => x.alive) || primary;   // node the controls act on
   const tracking = !!active;
 
   return (
@@ -359,22 +416,23 @@ export default function LivePanel() {
       {net && (
         <>
           {tr && <Tracker tr={tr} now={now} onClose={() => setTr(null)} />}
+          {allMsg && <div className="lp-card"><div className="lp-msg" style={allMsg.bad ? { color: '#f87171' } : undefined}>{allMsg.text}</div></div>}
           <div className="lp-top">
             <div className="lp-stack">
               {primary && <DeviceCard key={primary.ip} d={primary} tracking={tracking && tr.ip === primary.ip} />}
               {nodes.slice(1).map((d) => <DeviceCard key={d.ip} d={d} tracking={tracking && tr.ip === d.ip} />)}
               {!devices.length && <div className="lp-card lp-empty">No devices yet — start <code>br_collector.py</code> next to a running wsbrd.</div>}
             </div>
-            {primary && <TxControl d={primary} busy={tracking} onRequest={(dbm) => setAsk({ ip: primary.ip, dbm })} />}
+            {target && <TxControl d={target} nodes={nodes} busy={tracking} onSelect={setSelIp} onRequest={(dbm, all) => setAsk({ ip: target.ip, dbm, all })} />}
           </div>
           <div className="lp-trio">
-            {primary && <LinkGeometry d={primary} onSaved={load} />}
+            {target && <LinkGeometry key={target.ip} d={target} onSaved={load} />}
             <Events events={net.events} />
             <Knowledge kb={kb} reload={load} />
           </div>
         </>
       )}
-      {ask && <ConfirmModal from={devices.find((d) => d.ip === ask.ip)?.metrics?.tx_power_dbm} to={ask.dbm} onCancel={() => setAsk(null)} onConfirm={() => start(ask.ip, ask.dbm)} />}
+      {ask && <ConfirmModal from={ask.all ? null : devices.find((d) => d.ip === ask.ip)?.metrics?.tx_power_dbm} to={ask.dbm} count={ask.all ? nodes.filter((n) => n.alive).length : 1} onCancel={() => setAsk(null)} onConfirm={() => (ask.all ? startAll(ask.dbm) : start(ask.ip, ask.dbm))} />}
     </section>
   );
 }

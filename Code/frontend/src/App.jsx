@@ -48,7 +48,7 @@ import {
   BarChart, Bar, LineChart, Line, ScatterChart, Scatter, ZAxis 
 } from 'recharts';
 
-const API_BASE = "http://127.0.0.1:8000/api";
+const API_BASE = import.meta.env.VITE_API_BASE || "/api";
 
 export default function App() {
   const [theme, setTheme] = useState(() => {
@@ -71,7 +71,7 @@ export default function App() {
   const [txAnalytics, setTxAnalytics] = useState(null);
 
   // AI Optimizer State
-  const [distance, setDistance] = useState(120);
+  const [distance, setDistance] = useState(60);
   const [targetPDR, setTargetPDR] = useState(95.0);
   const [environment, setEnvironment] = useState('NLOS'); // 'LOS' | 'NLOS'
   const [prediction, setPrediction] = useState(null);
@@ -596,20 +596,21 @@ export default function App() {
                 </div>
                 <input 
                   type="range" 
-                  min="20" 
-                  max="450" 
+                  min="5" 
+                  max="85" 
+                  step="0.1" 
                   value={distance} 
                   onChange={(e) => setDistance(Number(e.target.value))}
                   style={{ width: '100%', accentColor: 'var(--accent-blue)' }}
                 />
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                  <span>20m (Immediate)</span>
-                  <span>150m (Corridor)</span>
-                  <span>300m (Campus Wing)</span>
-                  <span>450m (Far Field)</span>
+                  <span>5m</span>
+                  <span>30m</span>
+                  <span>60m</span>
+                  <span>85m (farthest measured)</span>
                 </div>
                 <div className="preset-pills">
-                  {[30, 60, 95, 120, 185, 240, 320].map((distPreset) => (
+                  {[6.2, 20.1, 21.5, 28.0, 30.6, 36.5, 46.2, 52.0, 60.5, 65.0, 68.1, 83.1, 85.0].map((distPreset) => (
                     <button
                       key={distPreset}
                       type="button"

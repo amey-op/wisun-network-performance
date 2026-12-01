@@ -7,6 +7,7 @@
 * coap_set_tx_power() sets tx_power_ddbm on the Node Monitoring firmware over CoAP.
 """
 import asyncio
+import csv
 import json
 import os
 import threading
@@ -17,13 +18,15 @@ import pandas as pd
 HERE = os.path.dirname(__file__)
 REAL_CSV = os.path.join(HERE, "real_telemetry.csv")
 CFG_JSON = os.path.join(HERE, "node_config.json")
+DATASET_CSV = os.path.join(HERE, "training_dataset.csv")   # every Pi row, labelled, interval MAC success (build_training_dataset.py)
+DATASET_FROM = "2026-11-19"    # REAL_CSV rows before this (old 86d0 rows) are kept; later ones come from the dataset
 COLUMNS = ["timestamp", "node_id", "node_name", "zone", "distance_m", "environment", "tx_power_dbm", "rsl_dbm",
            "fade_margin_db", "pdr_percent", "etx", "rpl_rank", "hop_count", "parent_changes", "link_grade",
            "latency_ms", "current_draw_ma", "power_mw"]
 LOG_EVERY_S = 10
 RETRAIN_EVERY_NEW = 50       # rows
 RETRAIN_MIN_GAP_S = 300
-REAL_WEIGHT = 10             # each real row counts as this many mock rows
+REAL_WEIGHT = 1              # ~100k real rows now; no up-weighting needed
 _lock = threading.Lock()
 _last_logged = {}
 _kb = {"real_rows": 0, "trainable_rows": 0, "last_retrain": None, "rows_at_last_retrain": 0, "last_error": None}
@@ -67,14 +70,15 @@ def power_saved_pct(dbm):
     return None if ma is None else round((125.0 - ma) / 125.0 * 100, 1)
 
 
-def log_sample(ip, hops, rtt, m):
-    now = time.time()
-    if now - _last_logged.get(ip, 0) < LOG_EVERY_S or "rsl_dbm" not in m:
-        return
+def log_sample(ip, hops, rtt, m, ts=None):
+    now = ts or time.time()
+    if (ts and ts <= _csv_last.get(ip, 0)) or now - _last_logged.get(ip, 0) < LOG_EVERY_S or "rsl_dbm" not in m:
+        return        # (a replayed sample at or before the newest CSV row was already logged)
     _last_logged[ip] = now
+    _csv_last[ip] = max(_csv_last.get(ip, 0), now)
     cfg = get_node_config(ip)
     tx = m.get("tx_power_dbm")
-    pdr, etx = m.get("mac_tx_success_pct"), m.get("etx", 1.0)
+    pdr, etx = m.get("mac_tx_success_pct"), m.get("etx")      # missing stays empty (never a fake 1.0)
     churn = m.get("rpl_local_repair", 0) + m.get("rpl_global_repair", 0)
     ma = current_ma(tx)
     row = {
@@ -83,13 +87,61 @@ def log_sample(ip, hops, rtt, m):
         "distance_m": cfg.get("distance_m", 0), "environment": cfg.get("environment", "LOS"),
         "tx_power_dbm": tx, "rsl_dbm": m.get("rsl_dbm"),
         "fade_margin_db": None if m.get("rsl_dbm") is None else round(m["rsl_dbm"] + 96.0, 1),
-        "pdr_percent": pdr, "etx": etx, "rpl_rank": "", "hop_count": hops, "parent_changes": churn,
-        "link_grade": "A" if (pdr or 0) >= 95 and etx <= 1.2 else "B" if (pdr or 0) >= 85 else "C",
+        "pdr_percent": pdr, "etx": etx, "rpl_rank": m.get("rpl_rank", ""), "hop_count": hops, "parent_changes": churn,
+        "link_grade": "A" if (pdr or 0) >= 95 and etx is not None and etx <= 1.2 else "B" if (pdr or 0) >= 85 else "C",
         "latency_ms": rtt, "current_draw_ma": ma, "power_mw": None if ma is None else round(ma * 3.3, 1),
     }
     with _lock:
         new = not os.path.exists(REAL_CSV)
         pd.DataFrame([row], columns=COLUMNS).to_csv(REAL_CSV, mode="a", header=new, index=False)
+
+
+SENSOR_CSV = os.path.join(HERE, "sensor_readings.csv")
+SENSOR_COLUMNS = ["timestamp", "node_id", "temp_c", "humidity_pct"]
+_last_sensor_logged = {}
+_csv_last, _csv_last_sensor = {}, {}     # newest timestamp per node already in each CSV (stops replays logging twice)
+
+
+def _preload_csv_last():
+    for path, store in ((REAL_CSV, _csv_last), (SENSOR_CSV, _csv_last_sensor)):
+        try:
+            with open(path, newline="") as f:
+                for row in csv.DictReader(f):
+                    try:
+                        t = time.mktime(time.strptime(row["timestamp"], "%Y-%m-%dT%H:%M:%S"))
+                    except (ValueError, KeyError, TypeError):
+                        continue
+                    if t > store.get(row.get("node_id"), 0):
+                        store[row["node_id"]] = t
+        except FileNotFoundError:
+            pass
+
+
+_preload_csv_last()
+
+
+def log_sensor(ip, m, ts=None):
+    """Append the node's Si7021 temperature/humidity reading to sensor_readings.csv (kept separate from the ML data)."""
+    if m.get("temp_c") is None and m.get("humidity_pct") is None:
+        return
+    now = ts or time.time()
+    if (ts and ts <= _csv_last_sensor.get(ip, 0)) or now - _last_sensor_logged.get(ip, 0) < LOG_EVERY_S:
+        return
+    _last_sensor_logged[ip] = now
+    _csv_last_sensor[ip] = max(_csv_last_sensor.get(ip, 0), now)
+    row = {"timestamp": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now)), "node_id": ip,
+           "temp_c": m.get("temp_c"), "humidity_pct": m.get("humidity_pct")}
+    with _lock:
+        new = not os.path.exists(SENSOR_CSV)
+        pd.DataFrame([row], columns=SENSOR_COLUMNS).to_csv(SENSOR_CSV, mode="a", header=new, index=False)
+
+
+def sensor_rows(limit=500):
+    if not os.path.exists(SENSOR_CSV):
+        return []
+    with _lock:
+        df = pd.read_csv(SENSOR_CSV)
+    return df.tail(limit).where(df.tail(limit).notna(), None).to_dict("records")
 
 
 def real_rows():
@@ -98,7 +150,12 @@ def real_rows():
         return pd.DataFrame(columns=COLUMNS), 0
     with _lock:
         df = pd.read_csv(REAL_CSV)
-    ok = df[(df["distance_m"] > 0) & df["tx_power_dbm"].notna() & df["pdr_percent"].notna() & df["latency_ms"].notna()]
+    if os.path.exists(DATASET_CSV):
+        ds = pd.read_csv(DATASET_CSV)
+        end = ds["timestamp"].max()
+        keep = (df["timestamp"] < DATASET_FROM) | (df["timestamp"] > end)     # rows the dataset does not cover
+        df = pd.concat([df[keep], ds[[c for c in ds.columns if c in COLUMNS]]], ignore_index=True)
+    ok = df[(df["distance_m"] > 0) & df["tx_power_dbm"].notna() & df["pdr_percent"].notna() & df["latency_ms"].notna() & df["etx"].notna()]
     return ok, len(df)
 
 

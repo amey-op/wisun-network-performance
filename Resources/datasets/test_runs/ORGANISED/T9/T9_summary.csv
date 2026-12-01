@@ -1,0 +1,3 @@
+tx_power_dbm,rows,first,last,avg_rsl_dbm,n_rsl_dbm,avg_pdr_percent,n_pdr_percent,avg_etx,n_etx,avg_latency_ms,n_latency_ms,avg_rpl_rank,n_rpl_rank,avg_hop_count,n_hop_count,source
+20,6,20:21:26,20:29:09,-80.67,6,65.42,5,5.55,3,943.8,6,128.0,2,1.0,6,2026-11-29/202045_T9_46.2m_LOS_20dBm
+14,5,20:35:11,20:38:49,-80.0,5,58.44,4,6.7,4,750.6,5,128.0,4,1.0,5,2026-11-29/203400_T9_46.2m_LOS_14dBm_from_2034

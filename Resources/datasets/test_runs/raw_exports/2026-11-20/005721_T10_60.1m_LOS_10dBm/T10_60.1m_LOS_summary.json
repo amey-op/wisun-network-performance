@@ -1,0 +1,31 @@
+{
+  "point": "T10",
+  "distance_m": 60.1,
+  "environment": "LOS",
+  "node_ip": "fd12:3456::8aba:74ff:fefb:4113",
+  "start": "2026-11-20 00:57:21",
+  "end": "2026-11-20 01:03:57",
+  "duration_s": 396,
+  "labelled_rows": 5,
+  "pi_rows": 5,
+  "sensor_rows": 0,
+  "thingspeak_rows": {
+    "link": 11,
+    "health": 11,
+    "br": 5
+  },
+  "per_tx_power": {
+    "10": {
+      "rows": 5,
+      "avg_rsl_dbm": -88.4,
+      "avg_pdr_percent": 97.83,
+      "avg_etx": 2.08,
+      "avg_latency_ms": 1321.4,
+      "avg_rpl_rank": 669.8,
+      "avg_hops": 2.0
+    }
+  },
+  "thingspeak_cleared": "off (no THINGSPEAK_USER_API_KEY in thingspeak.env)",
+  "folder": "/home/amey-patel/Desktop/ESW PROJECT/backend/test_runs/2026-11-20/005721_T10_60.1m_LOS_10dBm",
+  "note": "01:00:56 and 01:03:17: TX reading was missed (filled with 10, the node was on 10 dBm) and ETX was a default 1.0 (blanked)"
+}

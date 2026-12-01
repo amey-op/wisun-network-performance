@@ -1,0 +1,38 @@
+#!/bin/bash
+# Team 32 Wi-SUN: quick status, live logs and debugging.   Usage: wisun <command>   (wisun help)
+B=$HOME/32_WISUN/backend
+SVC="cpcd wisun-borderrouter 32wisun-backend 32wisun-collector"
+case "${1:-help}" in
+  status)
+    echo "== services ($SVC)"; for s in $SVC; do printf "  %-20s %s\n" "$s" "$(systemctl is-active $s)"; done
+    echo "== start at boot";    for s in $SVC; do printf "  %-20s %s\n" "$s" "$(systemctl is-enabled $s 2>/dev/null)"; done
+    echo "== radio USB";        ls /dev/ttyACM* 2>/dev/null || echo "  NOT FOUND (check the RCP USB cable)"
+    echo "== ThingSpeak";       curl -s -o /dev/null -m 8 -w "  reachable (HTTP %{http_code})\n" https://api.thingspeak.com || echo "  NOT reachable"
+    echo "== rows waiting to upload"; wc -l $B/ts_spool_*.jsonl 2>/dev/null | sed 's/^/  /' || echo "  none"
+    echo "== last sample saved on the Pi"; tail -n 1 $B/real_telemetry.csv 2>/dev/null | sed 's/^/  /' || echo "  none yet"
+    echo "== backend API"; curl -s -m 3 http://127.0.0.1:8000/api/network | python3 -c "import json,sys; d=json.load(sys.stdin); print('  ',d['summary']); [print('   ',x['role'],x['ip'],'alive' if x['alive'] else 'offline') for x in d['devices']]" 2>/dev/null || echo "  not answering" ;;
+  nodes)   wsbrd_cli status 2>/dev/null | sed -n '/^fd\|^ \|^[|`]/p; /network_name/p' ;;
+  logs)    journalctl -u 32wisun-collector -f ;;
+  radio)   journalctl -u wisun-borderrouter -f ;;
+  cpcd)    journalctl -u cpcd -f ;;
+  backend) journalctl -u 32wisun-backend -f ;;
+  upload)  journalctl -u 32wisun-collector -f | grep --line-buffered -i "thingspeak" ;;
+  errors)  journalctl -u cpcd -u wisun-borderrouter -u 32wisun-backend -u 32wisun-collector -n 300 --no-pager | grep -i -E "error|fail|exception|traceback|rejected" | tail -n 25 ;;
+  data)    tail -n 5 $B/real_telemetry.csv; echo; tail -n 3 $B/sensor_readings.csv; echo; wc -l $B/real_telemetry.csv $B/sensor_readings.csv 2>/dev/null ;;
+  restart) echo "restarting cpcd -> border router -> backend -> collector"
+           sudo systemctl restart cpcd && sleep 8 && sudo systemctl restart wisun-borderrouter && sleep 8 \
+           && sudo systemctl restart 32wisun-backend 32wisun-collector && sleep 5 && "$0" status ;;
+  *) cat <<'H'
+wisun status    is everything running? radio, internet, upload queue, last sample, nodes seen
+wisun nodes     which nodes joined the border router
+wisun logs      live collector log            (Ctrl+C stops any live view)
+wisun radio     live radio packets (wsbrd)
+wisun cpcd      live cpcd log
+wisun backend   live backend log
+wisun upload    live ThingSpeak upload lines only
+wisun errors    recent errors from all four services
+wisun data      last rows saved on the Pi
+wisun restart   restart everything in the right order (asks for your sudo password)
+H
+  ;;
+esac

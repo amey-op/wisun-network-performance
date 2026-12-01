@@ -28,7 +28,8 @@ def train_and_save_model(extra_df=None, extra_weight=1):
         "rsl_model": df["rsl_dbm"],
         "etx_model": df["etx"],
         "latency_model": df["latency_ms"],
-        "parent_churn_model": df["parent_changes"]
+        "parent_churn_model": df["parent_changes"],
+        "hops_model": df["hop_count"],
     }
 
     trained_models = {}
@@ -47,7 +48,7 @@ def train_and_save_model(extra_df=None, extra_weight=1):
     
     print(f"Adaptive Tx Power AI multi-output models saved successfully to {model_path}!")
 
-def predict_optimal_tx_power(distance: int, target_pdr: float, environment: str = "LOS"):
+def predict_optimal_tx_power(distance: float, target_pdr: float, environment: str = "LOS"):
     model_path = os.path.join(os.path.dirname(__file__), "wisun_tx_power_ai.pkl")
     models = {}
     if os.path.exists(model_path):
@@ -75,6 +76,7 @@ def predict_optimal_tx_power(distance: int, target_pdr: float, environment: str 
             pred_etx = float(models["etx_model"].predict(inp)[0]) if "etx_model" in models else 1.1
             pred_lat = float(models["latency_model"].predict(inp)[0]) if "latency_model" in models else 75.0
             pred_churn = float(models["parent_churn_model"].predict(inp)[0]) if "parent_churn_model" in models else 1.0
+            pred_hops = float(models["hops_model"].predict(inp)[0]) if "hops_model" in models else None
         else:
             # Physics-based log-distance path loss fallback
             n = 3.4 if is_nlos else 2.2
@@ -94,6 +96,7 @@ def predict_optimal_tx_power(distance: int, target_pdr: float, environment: str 
                 pred_etx = 2.2
                 pred_churn = 4.0
             pred_lat = 65.0 + (pred_etx - 1.0) * 60
+            pred_hops = None
 
         pred_pdr = max(0.0, min(100.0, round(pred_pdr, 1)))
         pred_rsl = round(pred_rsl, 1)
@@ -110,6 +113,7 @@ def predict_optimal_tx_power(distance: int, target_pdr: float, environment: str 
             "latency": pred_lat,
             "churn": pred_churn,
             "fade_margin": fade_margin,
+            "hops": None if pred_hops is None else round(pred_hops, 1),
             "current_ma": tx_current_map[tx]
         })
 
@@ -163,6 +167,7 @@ def predict_optimal_tx_power(distance: int, target_pdr: float, environment: str 
         "predicted_etx": best["etx"],
         "predicted_latency_ms": best["latency"],
         "predicted_parent_changes": best["churn"],
+        "predicted_hops": best["hops"],
         "fade_margin_db": best["fade_margin"],
         "current_draw_ma": best["current_ma"],
         "power_savings_pct": power_savings_pct,

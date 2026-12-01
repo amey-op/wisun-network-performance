@@ -1,0 +1,15 @@
+[Unit]
+Description=Team 32 Wi-SUN backend (stores every sample in CSV, API on :8000)
+After=network.target wisun-borderrouter.service
+
+[Service]
+WorkingDirectory=/home/wisun/32_WISUN/backend
+Environment=DEVICE_FORGET_S=900
+ExecStart=/home/wisun/32_WISUN/backend/.venv/bin/python api.py
+Restart=always
+RestartSec=3
+# root so it can read wsbrd's D-Bus properties without an extra policy
+User=root
+
+[Install]
+WantedBy=multi-user.target

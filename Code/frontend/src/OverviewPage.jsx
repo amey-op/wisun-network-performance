@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
-import { ArrowRight, BookOpen, Compass, Gauge, Loader2, Radio, SlidersHorizontal, Timer, Wifi, X, Zap, CheckCircle2, AlertTriangle, WifiOff } from 'lucide-react';
+import { ArrowRight, BookOpen, Compass, Gauge, Loader2, Radio, SlidersHorizontal, Thermometer, Timer, Wifi, X, Zap, CheckCircle2, AlertTriangle, WifiOff } from 'lucide-react';
 import { Info } from './Info';
 import { etxVerdict, MA, pdrVerdict, rslVerdict, rttVerdict, txVerdict } from './verdicts';
 import './Guide.css';
 
-const API = 'http://127.0.0.1:8000/api';
+const API = import.meta.env.VITE_API_BASE || '/api';
 const num = (v, dp = 0) => (v == null ? '—' : Number(v).toFixed(dp));
 
 function Health({ icon: I, title, term, value, unit, verdict, extra }) {
@@ -99,13 +99,22 @@ export default function OverviewPage({ go, startTour }) {
       <div className="gd-h2">Your node at a glance <span>· updates every few seconds · tap <Info term="wisun" size={12} /> on anything you don’t recognise</span></div>
       <div className="gd-health-grid" data-tour="home-cards">
         <Health icon={Wifi} title="Signal strength" term="rsl" value={num(m.rsl_dbm)} unit=" dBm" verdict={rsl}
-          extra={<>Node hears the router at {num(m.rsl_adv_dbm)} dBm</>} />
+          extra={<>RSL in {num(m.rsl_dbm)} dBm (router hears node) · RSL out {num(m.rsl_out_dbm)} dBm (node hears router)</>} />
         <Health icon={CheckCircle2} title="Delivery success" term="pdr" value={num(m.mac_tx_success_pct, 1)} unit="%" verdict={pdr}
           extra={<>Tries per packet: <b>{num(m.etx, 2)}</b> · {etx.label} <Info term="etx" size={12} /></>} />
         <Health icon={Timer} title="Response time" term="rtt" value={node?.alive ? num(node?.rtt_last_ms) : '—'} unit=" ms" verdict={rtt}
           extra={<>Average {num(node?.rtt_avg_ms)} ms · lost {num(node?.loss_pct, 1)}% of pings <Info term="ping_loss" size={12} /></>} />
         <Health icon={Zap} title="Transmit power" term="tx_power" value={num(m.tx_power_dbm)} unit=" dBm" verdict={tx}
           extra={m.tx_power_dbm != null && MA[m.tx_power_dbm] ? <>≈ {MA[m.tx_power_dbm]} mA while transmitting <Info term="current_draw" size={12} /></> : <>Energy estimate available at 10, 14, 20 dBm</>} />
+        {(m.temp_c != null || m.humidity_pct != null) && (
+          <div className="gd-health good">
+            <div className="gd-health-top"><span><Thermometer size={14} /> Room conditions</span></div>
+            <div className="gd-health-val">{num(m.temp_c, 1)}<small> °C</small></div>
+            <span className="gd-pill good">Si7021 sensor</span>
+            <p>Temperature and humidity measured by the sensor on the node.</p>
+            <div className="gd-health-extra">Humidity: <b>{num(m.humidity_pct, 1)} %</b></div>
+          </div>
+        )}
       </div>
 
       <div className="gd-h2">How your network is connected</div>

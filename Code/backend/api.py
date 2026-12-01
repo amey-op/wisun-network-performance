@@ -6,19 +6,22 @@ research/analysis views (tx-power analytics, presentation, AI what-if) keep thei
 Data comes from br_collector.py (border router + node pings/topology), from
 serial_bridge.py, or from a direct UDP listener (UDP_PORT). Old mock version: _old_mock/api.py
 """
+import asyncio
 import os
 import statistics
 import time
 from collections import deque
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 import connection_monitor
 import knowledge
+import test_runs
 import pandas as pd
 import numpy as np
 import re
@@ -36,6 +39,12 @@ def _start_udp():
 
 # ---------- real network state, filled by br_collector.py ----------
 HISTORY = 120
+DEVICE_FORGET_S = float(os.environ.get("DEVICE_FORGET_S", "0"))   # >0: hide a device that has not replied for this long
+REMOTE = os.environ.get("REMOTE", "") == "1"      # data arrives via ThingSpeak (delayed): "age" counts from when it was received
+CMD_CHANNEL = os.environ.get("THINGSPEAK_CMD_CHANNEL_ID", "").strip()
+CMD_WRITE_KEY = os.environ.get("THINGSPEAK_CMD_WRITE_KEY", "").strip()
+TS_BASE = os.environ.get("THINGSPEAK_BASE", "https://api.thingspeak.com")
+ALIVE_WINDOW_S = float(os.environ.get("ALIVE_WINDOW_S", "20"))   # raise (e.g. 90) when data arrives slowly via ThingSpeak
 devices = {}          # ip -> state
 events = deque(maxlen=200)   # connection / config events, newest first
 
@@ -63,6 +72,7 @@ class Observation(BaseModel):
     parent: Optional[str] = None
     metrics: dict = {}              # latest telemetry (rsl, tx power, counters ...)
     info: Optional[dict] = None     # static device info (chip, board, firmware ...)
+    t: Optional[float] = None       # sample time (epoch s) when replayed from ThingSpeak; default = now
 
 
 class BrInfo(BaseModel):
@@ -71,7 +81,7 @@ class BrInfo(BaseModel):
 
 @app.post("/api/observation")
 def observation(o: Observation):
-    now = time.time()
+    now = min(o.t, time.time()) if o.t else time.time()
     d = devices.setdefault(o.ip, {"ip": o.ip, "sent": 0, "received": 0, "history": deque(maxlen=HISTORY),
                                   "first_seen": now, "last_reply": None})
     was_alive = d.get("was_alive")
@@ -86,20 +96,29 @@ def observation(o: Observation):
     d["metrics"] = {**d.get("metrics", {}), **o.metrics}
     if "running" in o.metrics:
         d["coap_ts"] = now
+        d["ingest_ts"] = time.time()
     if o.info:
         d["info"] = o.info
     d["sent"] += 1
     if o.rtt_ms is not None:
         d["received"] += 1
         d["last_reply"] = now
-    d["history"].append({"t": now, "rtt_ms": o.rtt_ms, "rsl_dbm": o.metrics.get("rsl_dbm")})
+    d["history"].append({"t": now, "rtt_ms": o.rtt_ms, "rsl_dbm": o.metrics.get("rsl_dbm"),
+                         "temp_c": o.metrics.get("temp_c"), "humidity_pct": o.metrics.get("humidity_pct")})
     if o.role == "node" and o.metrics:
-        knowledge.log_sample(o.ip, o.hops, o.rtt_ms, o.metrics)
+        knowledge.log_sample(o.ip, o.hops, o.rtt_ms, o.metrics, ts=now)
+        knowledge.log_sensor(o.ip, o.metrics, ts=now)
     connection_monitor.record(
         f"{o.role} …{o.ip[-9:]} hops={o.hops} " + (f"rtt={o.rtt_ms:.0f}ms" if o.rtt_ms is not None else "NO REPLY")
-        + "".join(f" {k}={o.metrics[k]}" for k in ("tx_power_dbm", "rsl_dbm", "etx") if k in o.metrics),
+        + "".join(f" {k}={o.metrics[k]}" for k in ("tx_power_dbm", "rsl_dbm", "etx", "temp_c", "humidity_pct") if k in o.metrics),
         "collector", o.role)
     return {"ok": True}
+
+
+@app.get("/api/sensor-readings")
+def sensor_readings(limit: int = 500):
+    """Logged Si7021 temperature/humidity readings (newest last)."""
+    return knowledge.sensor_rows(min(max(limit, 1), 5000))
 
 
 @app.post("/api/br-info")
@@ -115,12 +134,14 @@ def network():
     now = time.time()
     out = []
     for d in devices.values():
+        if DEVICE_FORGET_S and now - (d["last_reply"] or d["first_seen"]) > DEVICE_FORGET_S:
+            continue          # gone for good (e.g. a node wsbrd still lists after it was unplugged)
         rtts = [h["rtt_ms"] for h in d["history"] if h["rtt_ms"] is not None]
         recent = list(d["history"])[-10:]
-        alive = bool(recent) and recent[-1]["rtt_ms"] is not None and now - d["last_probe"] < 20
+        alive = bool(recent) and recent[-1]["rtt_ms"] is not None and now - d["last_probe"] < ALIVE_WINDOW_S
         out.append({
             "ip": d["ip"], "role": d["role"], "hops": d["hops"], "parent": d["parent"],
-            "alive": alive,
+            "alive": alive, "first_seen_age_s": round(now - d["first_seen"], 1),
             "sent": d["sent"], "received": d["received"],
             "loss_pct": round(100 * (1 - d["received"] / d["sent"]), 1) if d["sent"] else None,
             "rtt_last_ms": rtts[-1] if rtts else None,
@@ -130,13 +151,15 @@ def network():
             "last_reply_age_s": None if d["last_reply"] is None else round(now - d["last_reply"], 1),
             "uptime_s": dhms(d.get("metrics", {}).get("running")), "connected_s": dhms(d.get("metrics", {}).get("connected")),
             "last_probe_age_s": round(now - d["last_probe"], 1),
-            "coap_age_s": None if d.get("coap_ts") is None else round(now - d["coap_ts"], 1),
+            "coap_age_s": None if d.get("coap_ts") is None else round(now - (d["ingest_ts"] if REMOTE and d.get("ingest_ts") else d["coap_ts"]), 1),
             "config": knowledge.get_node_config(d["ip"]),
             "metrics": d.get("metrics", {}), "info": d.get("info", {}),
             "history": list(d["history"]),
         })
     out.sort(key=lambda x: (x["role"] != "border_router", x["ip"]))
-    return {"border_router_info": br_info, "devices": out, "server_time": now, "events": list(events)[:40]}
+    nodes = [x for x in out if x["role"] == "node"]
+    return {"border_router_info": br_info, "devices": out, "server_time": now, "events": list(events)[:40],
+            "summary": {"nodes_total": len(nodes), "nodes_online": sum(1 for x in nodes if x["alive"])}}
 
 
 # ---------- generic ingest (serial bridge / simulator) ----------
@@ -166,13 +189,14 @@ def get_telemetry_data():
     return df.to_dict(orient="records")
 
 @app.get("/api/predict")
-def get_prediction(distance: int = 120, target_pdr: float = 95.0, environment: str = "LOS"):
+def get_prediction(distance: float = 60.0, target_pdr: float = 95.0, environment: str = "LOS"):
+    distance = min(max(distance, 5.0), 85.0)    # only the range we have measured (8063 at 6.2 m to 4113 at 85 m)
     result = predict_optimal_tx_power(distance=distance, target_pdr=target_pdr, environment=environment)
     return result
 
 @app.get("/api/tx-power-analytics")
 def get_tx_power_analytics():
-    distances = [30, 60, 100, 150, 200, 250, 300, 350, 400, 500]
+    distances = [6.2, 20.1, 21.5, 28.0, 30.6, 36.5, 46.2, 52.0, 60.5, 65.0, 68.1, 83.1, 85.0]   # where we measured (map)
     distance_comparison = []
 
     for d in distances:
@@ -335,7 +359,7 @@ def _compose_nodes():
             rows.append(_row(None, {"type": "border_router" if d["role"] == "border_router" else "node", "device_ip": ip, "lat": None, "lng": None}, d))
     br = next((r for r in rows if r["type"] == "border_router" and r["lat"] is not None), None)
     for r in rows:
-        r["distance_m"] = round(_haversine_m((br["lat"], br["lng"]), (r["lat"], r["lng"]))) if br and r["lat"] is not None and r is not br else (0 if r is br else None)
+        r["distance_m"] = round(_haversine_m((br["lat"], br["lng"]), (r["lat"], r["lng"])), 1) if br and r["lat"] is not None and r is not br else (0 if r is br else None)
     return rows
 
 
@@ -352,11 +376,13 @@ def _row(pid, p, d):
         "live": d is not None, "status": ("online" if d["alive"] else "offline") if d else "planned",
         "rsl_dbm": m.get("rsl_dbm"), "pdr_percent": (100.0 if is_br and d else pdr), "tx_power_dbm": m.get("tx_power_dbm"),
         "current_draw_ma": knowledge.current_ma(m.get("tx_power_dbm")), "hop_count": (d or {}).get("hops"),
-        "etx": m.get("etx"), "parent_ip": (d or {}).get("parent"), "rpl_rank": None, "parent_changes": m.get("rpl_local_repair", 0) + m.get("rpl_global_repair", 0),
+        "etx": m.get("etx"), "parent_ip": (d or {}).get("parent"), "rpl_rank": m.get("rpl_rank"), "parent_changes": m.get("rpl_local_repair", 0) + m.get("rpl_global_repair", 0),
         "link_grade": _grade(pdr, m.get("etx")), "rtt_ms": (d or {}).get("rtt_last_ms"),
         "hardware": ((d or {}).get("info") or {}).get("board") or ("Explorer Kit RCP" if is_br and d else "-"),
         "role": "Wi-SUN FAN 1.1 Border Router" if is_br else "Wi-SUN FFN node",
         "config_distance_m": cfg.get("distance_m"), "environment": cfg.get("environment"),
+        "test": bool(p.get("test")), "seq": p.get("seq"), "point_env": p.get("environment", "LOS"),
+        "active_point": cfg.get("zone") or None,
     }
 
 
@@ -374,6 +400,9 @@ class MapNode(BaseModel):
     lat: Optional[float] = None
     lng: Optional[float] = None
     device_ip: Optional[str] = None
+    test: Optional[bool] = None         # a planned test position on the test route
+    seq: Optional[int] = None           # its order on the route (T1, T2, ...)
+    environment: Optional[str] = None   # LOS | NLOS at that position
 
 
 @app.post("/api/map-nodes")
@@ -400,6 +429,67 @@ def delete_map_node(pid: str):
     del m[pid]
     _save_map(m)
     return {"deleted": pid}
+
+
+class StartTest(BaseModel):
+    point_id: str
+    ip: str                             # the live node that is now at this test point
+
+
+@app.post("/api/test-point/start")
+def start_test_point(t: StartTest):
+    """Node is now at this test point: move its pin there and label its data with the point's distance,
+    LOS/NLOS and name (the name goes into the CSV 'zone' column)."""
+    m = _load_map()
+    pt = m.get(t.point_id)
+    if not pt or not pt.get("test"):
+        raise HTTPException(404, "test point not found")
+    br = next((p for p in m.values() if p.get("type") == "border_router" and p.get("lat") is not None), None)
+    if not br:
+        raise HTTPException(400, "place the border router on the map first")
+    dist = round(_haversine_m((br["lat"], br["lng"]), (pt["lat"], pt["lng"])), 1)
+    pin = next((k for k, p in m.items() if p.get("device_ip") == t.ip and not p.get("test")), None)
+    if pin:
+        m[pin].update(lat=pt["lat"], lng=pt["lng"])
+    else:
+        m["n-" + uuid.uuid4().hex[:6]] = {"type": "node", "device_ip": t.ip, "lat": pt["lat"], "lng": pt["lng"],
+                                          "name": "Wi-SUN Node " + t.ip[-4:]}
+    _save_map(m)
+    name = pt.get("name") or "test point"
+    env = pt.get("environment", "LOS")
+    # the previous test node (if another one) stops being labelled as sitting at a test point
+    prev = test_runs.state().get("node_ip")
+    if prev and prev != t.ip:
+        knowledge.set_node_config(prev, {"zone": "", "distance_m": 0})   # no longer at a test point
+    knowledge.set_node_config(t.ip, {"distance_m": dist, "environment": env, "zone": name})
+    run = test_runs.start(t.ip, t.point_id, name, dist, env)     # also finishes + exports a running session
+    return {"point": name, "distance_m": dist, "environment": env, "exported_previous": run["exported_previous"]}
+
+
+class TestNode(BaseModel):
+    ip: str
+
+
+@app.get("/api/test-session")
+def get_test_session():
+    return test_runs.state()
+
+
+@app.post("/api/test-node")
+def set_test_node(t: TestNode):
+    return test_runs.set_node(t.ip)
+
+
+@app.post("/api/test-session/finish")
+def finish_test_session():
+    out = test_runs.finish()
+    if not out:
+        raise HTTPException(400, "no test is running")
+    s = test_runs.state()
+    if s.get("node_ip"):
+        # while the node is being moved its rows must not count as data at the old distance (0 = not trainable)
+        knowledge.set_node_config(s["node_ip"], {"zone": "", "distance_m": 0})
+    return out
 
 
 @app.get("/api/campus-nodes")
@@ -463,10 +553,31 @@ class TxPower(BaseModel):
     reconnect: bool = True
 
 
+def _queue_tx_via_thingspeak(ip, dbm):
+    """Write the request to the ThingSpeak Commands channel (the Pi applies it; the laptop cannot reach the node)."""
+    import requests
+    from thingspeak_map import node_id
+    r = requests.post(f"{TS_BASE}/update.json", timeout=15, data={
+        "api_key": CMD_WRITE_KEY, "field1": node_id(ip), "field2": dbm, "status": f"set {ip}"})
+    entry = r.json().get("entry_id") if r.headers.get("content-type", "").startswith("application/json") else None
+    if not entry:
+        raise RuntimeError("ThingSpeak refused it (only one update per 15 s is allowed; wait a moment and retry)")
+
+
 @app.post("/api/node/tx-power")
 async def set_tx_power(t: TxPower):
     if not 0 <= t.dbm <= 20:
         raise HTTPException(400, "tx power must be 0..20 dBm (xG28 max is +20 dBm)")
+    if os.environ.get("TX_RELAY") == "thingspeak" and CMD_CHANNEL and CMD_WRITE_KEY:
+        try:
+            await run_in_threadpool(_queue_tx_via_thingspeak, t.ip, t.dbm)
+        except Exception as e:
+            add_event("error", t.ip, f"Tx power request not sent: {e}")
+            raise HTTPException(502, f"could not queue the request via ThingSpeak: {e}")
+        add_event("config", t.ip, f"Tx power {t.dbm:g} dBm queued via ThingSpeak; the Pi applies it within ~30 s")
+        return {"ip": t.ip, "requested_dbm": t.dbm, "queued": True,
+                "steps": {"set": "queued via ThingSpeak", "readback": ""},
+                "note": "the Pi picks the request up, applies it and the node rejoins; the new Tx power appears after that"}
     try:
         r = await knowledge.coap_set_tx_power(t.ip, t.dbm, t.reconnect)
     except Exception as e:
@@ -474,6 +585,41 @@ async def set_tx_power(t: TxPower):
         raise HTTPException(502, f"node did not answer: {e!r}")
     add_event("config", t.ip, f"Tx power set to {t.dbm:g} dBm and saved" + ("; reconnecting" if t.reconnect else ""))
     return r
+
+
+class TxPowerMany(BaseModel):
+    dbm: float
+    ips: Optional[list] = None        # default: every node that is online now
+
+
+async def _apply_many(ips, dbm):
+    """One node after another: through ThingSpeak (one update per 15 s allowed) or directly over CoAP."""
+    relay = os.environ.get("TX_RELAY") == "thingspeak" and CMD_CHANNEL and CMD_WRITE_KEY
+    for i, ip in enumerate(ips):
+        try:
+            if relay:
+                await run_in_threadpool(_queue_tx_via_thingspeak, ip, dbm)
+                add_event("config", ip, f"Tx power {dbm:g} dBm queued via ThingSpeak ({i + 1}/{len(ips)})")
+                await asyncio.sleep(17)
+            else:
+                await knowledge.coap_set_tx_power(ip, dbm, True)
+                add_event("config", ip, f"Tx power set to {dbm:g} dBm and saved; reconnecting ({i + 1}/{len(ips)})")
+        except Exception as e:
+            add_event("error", ip, f"Tx power change failed: {e!r}")
+
+
+@app.post("/api/nodes/tx-power")
+async def set_tx_power_many(t: TxPowerMany, background: BackgroundTasks):
+    if not 0 <= t.dbm <= 20:
+        raise HTTPException(400, "tx power must be 0..20 dBm (xG28 max is +20 dBm)")
+    now = time.time()
+    online = [d["ip"] for d in devices.values() if d["role"] == "node" and d["history"]
+              and d["history"][-1]["rtt_ms"] is not None and now - d["last_probe"] < ALIVE_WINDOW_S]
+    ips = [ip for ip in (t.ips or online) if ip in devices]
+    if not ips:
+        raise HTTPException(409, "no node is online right now")
+    background.add_task(_apply_many, ips, t.dbm)
+    return {"queued": ips, "dbm": t.dbm}
 
 
 @app.get("/api/knowledge-base")

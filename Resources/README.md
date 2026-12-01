@@ -1,44 +1,20 @@
 # Resources and References
 
-This folder should contain all supporting resources used in the project. These materials help document the research, learning, and external support behind the implementation.
+## Datasets
+All collected data is in [`datasets/`](datasets/) (see its README).
 
-## 1. Resources to Include
+## References
 
-Add any relevant materials such as:
+| Source | Author / organisation | Link | How it was used |
+|---|---|---|---|
+| Wi-SUN Linux Border Router with CPCd over UART | Silicon Labs | https://docs.silabs.com/wisun/latest/wisun-linux-border-router/cpcd-uart-with-wsbrd | Building and configuring `cpcd` + `wsbrd` on the Raspberry Pi with the xG28 RCP |
+| `wisun-br-linux` | Silicon Labs | https://github.com/SiliconLabs/wisun-br-linux | Border router source, `wsbrd.conf` options, D-Bus interface (routing graph, node list) read by the collector |
+| Simplicity Studio 5 / Wi-SUN SDK (RCP and *Wi-SUN Node Monitoring* examples) | Silicon Labs | https://www.silabs.com/developers/simplicity-studio | Firmware for the RCP and the nodes; CoAP resources for statistics and TX power |
+| Wi-SUN FAN overview | Wi-SUN Alliance | https://wi-sun.org/ | Background on FAN 1.1, RPL routing and PHY modes |
+| ThingSpeak REST API | MathWorks | https://www.mathworks.com/help/thingspeak/ | Uploading samples from the Pi and reading them on the laptop; command channel |
+| aiocoap | Python library | https://aiocoap.readthedocs.io/ | CoAP requests to the nodes |
+| scikit-learn RandomForestRegressor | scikit-learn | https://scikit-learn.org/ | TX-power models |
 
-- research papers,
-- articles,
-- technical documentation,
-- online tutorials,
-- datasets,
-- reference links,
-- design inspiration or background sources.
-
-## 2. Documentation Requirements
-
-Each resource should be documented clearly with:
-
-- the title or name of the source,
-- the author or organization,
-- the URL or publication link,
-- a short explanation of how it was used,
-- why it was relevant to the project.
-
-## 3. AI Usage Transparency
-
-If AI tools were used for searching, summarizing, brainstorming, or code support, document this here as well.
-
-Include:
-
-- the AI tool used,
-- the prompt or query used,
-- a link to the related chat or discussion, if available,
-- how the AI output influenced the project.
-
-## 4. Reproducibility
-
-The purpose of this section is to make the project traceable and reproducible. Anyone reviewing the repository should be able to understand where the ideas, references, and supporting information came from.
-
-## 5. Final Check
-
-Ensure that all external resources are properly cited and that any AI assistance is clearly explained in a professional and transparent manner.
+## AI Usage
+Code generation and data analysis were assisted by Claude (Anthropic) via Claude Code, following the team's
+instructions; see the AI Usage Declaration in the main [README](../README.md).

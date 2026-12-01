@@ -1,0 +1,16 @@
+[Unit]
+Description=Team 32 Wi-SUN collector (polls BR + nodes, uploads to ThingSpeak)
+After=32wisun-backend.service wisun-borderrouter.service
+Requires=32wisun-backend.service
+
+[Service]
+WorkingDirectory=/home/wisun/32_WISUN/backend
+EnvironmentFile=-/home/wisun/32_WISUN/backend/thingspeak.env
+ExecStartPre=/bin/sleep 5
+ExecStart=/home/wisun/32_WISUN/backend/.venv/bin/python br_collector.py 10
+Restart=always
+RestartSec=5
+User=root
+
+[Install]
+WantedBy=multi-user.target

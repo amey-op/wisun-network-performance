@@ -1,9 +1,6 @@
 # Demos
 
-This folder is intended for demonstration material related to the project.
+[`photos/`](photos/) has photos of the deployment (22 Nov and 1 Dec 2026): the border router and the nodes on campus.
 
-Use this section to include:
-- demo videos,
-- screenshots or images,
-- walkthrough recordings,
-- or a README file with public links to the media.
+The dashboard itself can be run without hardware. Follow [`Code/setup.md`](../Code/setup.md), mode A, and open
+http://localhost:8000/ to see the campus map with the test route, the AI Optimizer and the guide.
