@@ -250,6 +250,9 @@ async def main():
         try:
             info, br, listed = read_status()
             listed = [n for n in listed if not any(x and x in n[0] for x in IGNORE)]   # manual skip list
+            ign = ts.ignored_nodes()                                  # 'ignore' role (scheduler on): not polled, not stored
+            if ign:
+                listed = [n for n in listed if n[0] not in ign]
             meta = {ip: (depth, parent) for ip, depth, parent in listed}
             post("br-info", {"info": info})
             nm = dbus_node_metrics()

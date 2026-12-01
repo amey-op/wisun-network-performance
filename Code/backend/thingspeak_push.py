@@ -13,8 +13,12 @@ Optional settings: THINGSPEAK_UPLOAD_EVERY (s, default 60, min 20), THINGSPEAK_M
 node, default 5), THINGSPEAK_BR_GAP (s between border-router samples, default 30), THINGSPEAK_ONLY_NODE (send just
 this node address).
 """
+import ipaddress
 import json
+import math
 import os
+import sqlite3
+import sys
 import threading
 import time
 
@@ -26,10 +30,23 @@ BASE = os.environ.get("THINGSPEAK_BASE", "https://api.thingspeak.com")
 UPLOAD_EVERY = max(20.0, float(os.environ.get("THINGSPEAK_UPLOAD_EVERY", "60")))
 MIN_GAP = float(os.environ.get("THINGSPEAK_MIN_GAP", "5"))
 BR_GAP = float(os.environ.get("THINGSPEAK_BR_GAP", "30"))
-ONLY_NODE = os.environ.get("THINGSPEAK_ONLY_NODE", "").strip()
+ONLY_NODE = {x.strip() for x in os.environ.get("THINGSPEAK_ONLY_NODE", "").split(",") if x.strip()}   # one or more node addresses, comma-separated
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAX_SPOOL = 50000          # oldest rows are dropped beyond this, per channel
 BATCH = 960                # ThingSpeak free-account limit per bulk update
+
+# ---- optional upload scheduler (see ../scheduler/README.md) ---------------------------------------------------
+# ON  while the file backend/use_scheduler exists, OFF (old spool uploader, unchanged) when it is removed.
+# The flag is checked every second, so `wisun sched off` reverts at once without restarting anything.
+# If the scheduler cannot start or fails, this module falls back to the old uploader for 60 s and tries again.
+_SCHED_FLAG = os.path.join(HERE, "use_scheduler")
+_SCHED_DIR = os.path.abspath(os.path.join(HERE, "..", "scheduler"))
+_SCHED_CONF = os.path.join(_SCHED_DIR, "c", "nodes.conf")
+_SCHED_DB = os.path.join(HERE, "scheduler.sqlite3")
+_sched_mod = None
+_sched_down_until = 0.0
+_tl = threading.local()    # one Scheduler (own SQLite connection) per thread: collector thread records, uploader thread sends
+_ign_cache = (None, frozenset())
 
 
 def _channel(name, fields):
@@ -52,6 +69,111 @@ _fast_until = 0.0          # until then upload every FAST_EVERY seconds (set aft
 FAST_EVERY = 20.0          # ThingSpeak needs >= 15 s between bulk calls
 
 
+def _sched_fail(err):
+    global _sched_down_until, _sched_mod
+    _sched_down_until = time.time() + 60
+    _tl.__dict__.pop("s", None)
+    print(f"thingspeak: scheduler problem ({type(err).__name__}: {err}), using the old uploader for 60 s", flush=True)
+
+
+def _sched_on():
+    """True while the flag file exists and the scheduler is healthy."""
+    global _sched_mod
+    if not os.path.exists(_SCHED_FLAG) or time.time() < _sched_down_until:
+        return False
+    if _sched_mod is None:
+        try:
+            if _SCHED_DIR not in sys.path:
+                sys.path.insert(0, _SCHED_DIR)
+            import scheduler as m
+            _sched_mod = m
+        except Exception as e:
+            _sched_fail(e)
+            return False
+    return True
+
+
+def _sched():
+    s = getattr(_tl, "s", None)
+    if s is None:
+        native = _sched_mod.NativePolicy(_SCHED_CONF)
+        db = sqlite3.connect(_SCHED_DB, timeout=10)
+        db.execute("PRAGMA journal_mode=WAL")
+        s = _tl.s = _sched_mod.Scheduler(db, native)
+    return s
+
+
+def ignored_nodes():
+    """Addresses set to `ignore` in the scheduler's nodes.conf (empty when the scheduler is off).
+    The collector skips them completely: not polled, not stored, not uploaded."""
+    global _ign_cache
+    if not os.path.exists(_SCHED_FLAG):
+        return frozenset()
+    try:
+        mt = os.stat(_SCHED_CONF).st_mtime_ns
+        if _ign_cache[0] != mt:
+            out = set()
+            for line in open(_SCHED_CONF):
+                w = line.split("#")[0].split()
+                if len(w) == 2 and w[0] == "ignore":
+                    out.add(str(ipaddress.IPv6Address(w[1])))
+            _ign_cache = (mt, frozenset(out))
+    except Exception:
+        pass
+    return _ign_cache[1]
+
+
+_state_cache = (None, "")
+
+
+def sched_state():
+    """Short text for the status field of every upload, e.g. 'sched=on mode=mixed test=123 ign=456' (node ids).
+    The laptop dashboard reads it to show the current mode and roles."""
+    global _state_cache
+    if not os.path.exists(_SCHED_FLAG):
+        return "sched=off"
+    try:
+        mt = os.stat(_SCHED_CONF).st_mtime_ns
+        if _state_cache[0] != mt:
+            mode, test, ign = "mixed", [], []
+            for line in open(_SCHED_CONF):
+                w = line.split("#")[0].split()
+                if len(w) == 2 and w[0] == "mode":
+                    mode = w[1]
+                elif len(w) == 2 and w[0] in ("test", "ignore"):
+                    (test if w[0] == "test" else ign).append(str(node_id(w[1])))
+            txt = f"sched=on mode={mode}" + (f" test={','.join(test)}" if test else "") + (f" ign={','.join(ign)}" if ign else "")
+            _state_cache = (mt, txt)
+    except Exception:
+        return "sched=on"
+    return _state_cache[1]
+
+
+def _num_fields(ch, vals):
+    out = {}
+    for i, name in enumerate(ch["fields"], 1):
+        x = vals.get(name)
+        if isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x):
+            out[f"field{i}"] = x
+    return out
+
+
+def _sched_send_factory():
+    keys = {c["name"]: c["key"] for c in CHANNELS}
+    send = _sched_mod.http_sender(keys, f"{BASE}/update.json")
+
+    def _send(channel, payload):
+        payload = {**payload, "status": f"{payload.get('status', '')} {sched_state()}"[:255]}
+        ok, retry = send(channel, payload)
+        who = (payload.get("status") or "").split(" ")[0]
+        if ok:
+            print(f"thingspeak[{channel}]: sent {who} (scheduler)", flush=True)
+        elif retry:
+            print(f"thingspeak[{channel}]: rate limited (429), waiting {retry} s", flush=True)
+        return ok, retry
+    return _send
+
+
 def _utc(t):
     return time.strftime("%Y-%m-%d %H:%M:%S +0000", time.gmtime(t))
 
@@ -67,7 +189,7 @@ def _write(ch, now, vals, status=""):
         return False
     t = max(int(now), _last_ts.get(ch["name"], 0) + 1)          # unique, increasing per channel
     _last_ts[ch["name"]] = t
-    row.update(created_at=_utc(t), status=status)
+    row.update(created_at=_utc(t), status=f"{status} {sched_state()}".strip())
     with _lock, open(ch["spool"], "a") as f:
         f.write(json.dumps(row) + "\n")
     return True
@@ -75,7 +197,13 @@ def _write(ch, now, vals, status=""):
 
 def add(ip, hops, rtt, metrics, br=None):
     """Queue one node sample. A failed probe (rtt None) is stored in LINK only, as an 'offline' marker."""
-    if not ENABLED or (ONLY_NODE and ip != ONLY_NODE) or not (LINK or HEALTH):
+    if not ENABLED or not (LINK or HEALTH):
+        return
+    sched = _sched_on()
+    if sched:
+        if ip in ignored_nodes():
+            return
+    elif ONLY_NODE and ip not in ONLY_NODE:      # THINGSPEAK_ONLY_NODE applies to the old uploader only
         return
     now = time.time()
     if rtt is None:
@@ -88,6 +216,18 @@ def add(ip, hops, rtt, metrics, br=None):
         return
     _last_node[ip] = now
     vals = sample_values(ip, rtt, hops, metrics)
+    if sched:
+        try:
+            rec = {"node": ip, "measured_at": int(now)}
+            if LINK and _num_fields(LINK, vals):
+                rec["link"] = _num_fields(LINK, vals)
+            if HEALTH and rtt is not None and _num_fields(HEALTH, vals):
+                rec["health"] = _num_fields(HEALTH, vals)
+            if len(rec) > 2:
+                _sched().record(rec)
+            return
+        except Exception as e:
+            _sched_fail(e)           # fall through: this sample goes to the old spool
     status = f"node={ip} br={br or ''} hops={hops}"
     if LINK:
         _write(LINK, now, vals, status)
@@ -106,6 +246,14 @@ def add_br(br_ip, rtt, listed, online, tx_duration_ms, duty_level):
     _last_br = now
     vals = {"rtt_ms": rtt, "nodes_listed": listed, "nodes_online": online, "tx_duration_ms": tx_duration_ms,
             "duty_cycle_level": duty_level, "br_id": node_id(br_ip)}
+    if _sched_on():
+        try:
+            fields = _num_fields(BR, vals)
+            if fields:
+                _sched().record({"node": br_ip, "measured_at": int(now), "br": fields})
+            return
+        except Exception as e:
+            _sched_fail(e)
     _write(BR, now, vals, f"br={br_ip}")
 
 
@@ -210,9 +358,30 @@ def fast_upload(seconds):
     return
 
 
+def _sched_tick(state):
+    if state.get("send") is None:
+        state["send"] = _sched_send_factory()
+    s = _sched()
+    s.stage(time.time())
+    for ch in CHANNELS:
+        s.deliver(ch["name"], time.time(), state["send"])
+
+
 def _loop():
+    state = {"mode": None, "send": None}
     while True:
         time.sleep(1)
+        try:
+            on = _sched_on()
+            if on != state["mode"]:
+                state["mode"] = on
+                print("thingspeak: upload scheduler " + ("ON (weighted queues, see wisun roles)" if on
+                      else "OFF (old uploader)"), flush=True)
+            if on:
+                _sched_tick(state)
+                continue
+        except Exception as e:
+            _sched_fail(e)
         for ch in CHANNELS:
             now = time.time()
             if now < ch.get("next", 0):

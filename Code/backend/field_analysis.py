@@ -35,7 +35,7 @@ def _load():
     d["t"] = pd.to_datetime(d["timestamp"])
     d["node"] = d["node_id"].str[-4:]
     d = d[(d["distance_m"] > 1) & d["tx_power_dbm"].notna()].copy()
-    d["is_test"] = d["zone"].astype(str).str.match(r"^T\d+$")
+    d["is_test"] = d["zone"].astype(str).str.match(r"^(?:T|LL)\d+$")
     d["place"] = np.where(d["is_test"], d["zone"], d["node"])
     d["kind"] = np.where(d["is_test"], "test", "static")
     d["pl"] = d["tx_power_dbm"] - d["rsl_dbm"]

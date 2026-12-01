@@ -1,0 +1,30 @@
+sample 0 fd12:3456::eae:5fff:fe52:66da rtt_ms=80
+sample 0 fd12:3456::8aba:74ff:fefb:4113 rtt_ms=80
+sample 0 fd12:3456::8aba:74ff:fefe:8063 rtt_ms=80
+sample 0 2001:db8::dead rtt_ms=80
+slot 0
+sample 20 fd12:3456::eae:5fff:fe52:66da rtt_ms=80
+sample 20 fd12:3456::8aba:74ff:fefb:4113 rtt_ms=80
+sample 20 fd12:3456::8aba:74ff:fefe:8063 rtt_ms=80
+sample 20 2001:db8::dead rtt_ms=80
+slot 20
+sample 40 fd12:3456::eae:5fff:fe52:66da rtt_ms=80
+sample 40 fd12:3456::8aba:74ff:fefb:4113 rtt_ms=80
+sample 40 fd12:3456::8aba:74ff:fefe:8063 rtt_ms=80
+sample 40 2001:db8::dead rtt_ms=80
+slot 40
+sample 60 fd12:3456::eae:5fff:fe52:66da rtt_ms=80
+sample 60 fd12:3456::8aba:74ff:fefb:4113 rtt_ms=80
+sample 60 fd12:3456::8aba:74ff:fefe:8063 rtt_ms=80
+sample 60 2001:db8::dead rtt_ms=80
+slot 60
+sample 80 fd12:3456::eae:5fff:fe52:66da rtt_ms=80
+sample 80 fd12:3456::8aba:74ff:fefb:4113 rtt_ms=80
+sample 80 fd12:3456::8aba:74ff:fefe:8063 rtt_ms=80
+sample 80 2001:db8::dead rtt_ms=80
+slot 80
+sample 100 fd12:3456::eae:5fff:fe52:66da rtt_ms=80
+sample 100 fd12:3456::8aba:74ff:fefb:4113 rtt_ms=80
+sample 100 fd12:3456::8aba:74ff:fefe:8063 rtt_ms=80
+sample 100 2001:db8::dead rtt_ms=80
+slot 100

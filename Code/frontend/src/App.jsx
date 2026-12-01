@@ -9,6 +9,7 @@ import { txBus } from './txBus';
 import CampusMap from './CampusMap';
 import SlideDecks from './SlideDecks';
 import FieldAnalysis from './FieldAnalysis';
+import UploadControl from './UploadControl';
 import { 
   Activity, 
   Radio, 
@@ -43,7 +44,8 @@ import {
   Copy,
   ExternalLink,
   GitBranch,
-  FlaskConical
+  FlaskConical,
+  UploadCloud
 } from 'lucide-react';
 import { 
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, 
@@ -271,6 +273,14 @@ export default function App() {
         </button>
 
         <button 
+          className={`tab-btn ${activeTab === 'upload-control' ? 'active' : ''}`}
+          onClick={() => setActiveTab('upload-control')}
+        >
+          <UploadCloud size={15} />
+          <span>Upload Control</span>
+        </button>
+
+        <button 
           className={`tab-btn ${activeTab === 'ai-optimizer' ? 'active' : ''}`}
           onClick={() => setActiveTab('ai-optimizer')}
         >
@@ -296,7 +306,7 @@ export default function App() {
       </nav>
 
       {/* KPI Header Strip */}
-      {activeTab !== 'home' && activeTab !== 'guide' && activeTab !== 'field-analysis' && (
+      {activeTab !== 'home' && activeTab !== 'guide' && activeTab !== 'field-analysis' && activeTab !== 'upload-control' && (
       <section className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-header">
@@ -469,6 +479,8 @@ export default function App() {
       {activeTab === 'map' && <CampusMap theme={theme} />}
 
       {activeTab === 'field-analysis' && <FieldAnalysis />}
+
+      {activeTab === 'upload-control' && <UploadControl />}
 
       {/* TAB 3: TX POWER CHARACTERIZATION STUDIO */}
       {activeTab === 'tx-power-studio' && txAnalytics && (

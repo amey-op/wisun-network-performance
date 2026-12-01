@@ -47,7 +47,7 @@ LINK, HEALTH, BR = (_channel("link", LINK_FIELDS), _channel("health", HEALTH_FIE
 
 
 def fetch_new(ch):
-    params = {"results": RESULTS}
+    params = {"results": RESULTS, "status": "true"}
     if ch["key"]:
         params["api_key"] = ch["key"]
     r = requests.get(f"{BASE}/channels/{ch['id']}/feeds.json", params=params, timeout=15)
@@ -117,7 +117,7 @@ def backfill():
         if not ch:
             continue
         try:
-            params = {"results": 8000, **({"api_key": ch["key"]} if ch["key"] else {})}
+            params = {"results": 8000, "status": "true", **({"api_key": ch["key"]} if ch["key"] else {})}
             r = requests.get(f"{BASE}/channels/{ch['id']}/feeds.json", params=params, timeout=60)
             feeds = r.json().get("feeds", [])
             before = len(_seen.get(ch["name"], ()))
@@ -141,11 +141,33 @@ def entry(ch, f):
     return t, vals, dict(re.findall(r"(\w+)=(\S*)", f.get("status") or ""))
 
 
+def report_scheduler(feeds):
+    """The Pi writes its upload-scheduler state into the status text of every upload ('sched=on mode=mixed test=.. ign=..').
+    Hand the newest one to the dashboard API."""
+    best = None
+    for f in feeds:
+        st = dict(re.findall(r"(\w+)=(\S*)", f.get("status") or ""))
+        if "sched" in st and (best is None or f["created_at"] > best[0]):
+            best = (f["created_at"], st)
+    if not best:
+        return
+    st = best[1]
+    try:
+        t = datetime.fromisoformat(best[0].replace("Z", "+00:00")).timestamp()
+        requests.post(f"{BACKEND}/scheduler/state", timeout=5, json={
+            "sched": st["sched"], "mode": st.get("mode", "mixed"), "t": t,
+            "test": [x for x in st.get("test", "").split(",") if x], "ign": [x for x in st.get("ign", "").split(",") if x]})
+    except Exception:
+        pass
+
+
 def poll():
     nodes = {}        # created_at -> {"t", "vals"}   (LINK and HEALTH entries of one sample share created_at)
     for ch in (LINK, HEALTH):
         if ch:
-            for f in fetch_new(ch):
+            new = fetch_new(ch)
+            report_scheduler(new)
+            for f in new:
                 t, vals, _ = entry(ch, f)
                 s = nodes.setdefault(f["created_at"], {"t": t, "vals": {}})
                 s["vals"].update({k: v for k, v in vals.items() if v is not None})

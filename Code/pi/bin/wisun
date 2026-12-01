@@ -10,6 +10,7 @@ case "${1:-help}" in
     echo "== ThingSpeak";       curl -s -o /dev/null -m 8 -w "  reachable (HTTP %{http_code})\n" https://api.thingspeak.com || echo "  NOT reachable"
     echo "== rows waiting to upload"; wc -l $B/ts_spool_*.jsonl 2>/dev/null | sed 's/^/  /' || echo "  none"
     echo "== last sample saved on the Pi"; tail -n 1 $B/real_telemetry.csv 2>/dev/null | sed 's/^/  /' || echo "  none yet"
+    echo "== upload scheduler"; python3 "$HOME/32_WISUN/bin/wisun_roles.py" roles 2>&1 | sed 's/^/  /'
     echo "== backend API"; curl -s -m 3 http://127.0.0.1:8000/api/network | python3 -c "import json,sys; d=json.load(sys.stdin); print('  ',d['summary']); [print('   ',x['role'],x['ip'],'alive' if x['alive'] else 'offline') for x in d['devices']]" 2>/dev/null || echo "  not answering" ;;
   nodes)   wsbrd_cli status 2>/dev/null | sed -n '/^fd\|^ \|^[|`]/p; /network_name/p' ;;
   logs)    journalctl -u 32wisun-collector -f ;;
@@ -19,6 +20,7 @@ case "${1:-help}" in
   upload)  journalctl -u 32wisun-collector -f | grep --line-buffered -i "thingspeak" ;;
   errors)  journalctl -u cpcd -u wisun-borderrouter -u 32wisun-backend -u 32wisun-collector -n 300 --no-pager | grep -i -E "error|fail|exception|traceback|rejected" | tail -n 25 ;;
   data)    tail -n 5 $B/real_telemetry.csv; echo; tail -n 3 $B/sensor_readings.csv; echo; wc -l $B/real_telemetry.csv $B/sensor_readings.csv 2>/dev/null ;;
+  roles|test|normal|ignore|mode|sched) exec python3 "$HOME/32_WISUN/bin/wisun_roles.py" "$@" ;;
   restart) echo "restarting cpcd -> border router -> backend -> collector"
            sudo systemctl restart cpcd && sleep 8 && sudo systemctl restart wisun-borderrouter && sleep 8 \
            && sudo systemctl restart 32wisun-backend 32wisun-collector && sleep 5 && "$0" status ;;
@@ -32,6 +34,10 @@ wisun backend   live backend log
 wisun upload    live ThingSpeak upload lines only
 wisun errors    recent errors from all four services
 wisun data      last rows saved on the Pi
+wisun roles     upload scheduler: mode, who is testing / normal / ignored
+wisun test|normal|ignore <node..>   set a node's role (node = last hex group, e.g. 66da)
+wisun mode mixed|testing-only       testing-only = only testing nodes upload
+wisun sched on|off                  switch the scheduler on, or back to the old uploader
 wisun restart   restart everything in the right order (asks for your sudo password)
 H
   ;;

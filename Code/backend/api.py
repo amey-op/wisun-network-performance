@@ -561,6 +561,9 @@ class TxPower(BaseModel):
     reconnect: bool = True
 
 
+_cmd_last = [0.0]      # time of the last write to the Commands channel (ThingSpeak: one update per 15 s)
+
+
 def _queue_tx_via_thingspeak(ip, dbm):
     """Write the request to the ThingSpeak Commands channel (the Pi applies it; the laptop cannot reach the node)."""
     import requests
@@ -570,6 +573,7 @@ def _queue_tx_via_thingspeak(ip, dbm):
     entry = r.json().get("entry_id") if r.headers.get("content-type", "").startswith("application/json") else None
     if not entry:
         raise RuntimeError("ThingSpeak refused it (only one update per 15 s is allowed; wait a moment and retry)")
+    _cmd_last[0] = time.time()
 
 
 @app.post("/api/node/tx-power")
@@ -628,6 +632,141 @@ async def set_tx_power_many(t: TxPowerMany, background: BackgroundTasks):
         raise HTTPException(409, "no node is online right now")
     background.add_task(_apply_many, ips, t.dbm)
     return {"queued": ips, "dbm": t.dbm}
+
+
+# ---------- upload scheduler control (panel "Upload Control") ----------
+# The scheduler runs on the Pi. Commands travel through the same ThingSpeak Commands channel as TX-power changes
+# (status text "sched:<action>", field1 = node id or 0); the Pi reports its current mode/roles in the status text of
+# every upload, which thingspeak_pull.py hands to POST /api/scheduler/state.
+SCHED_ACTIONS = {"testing": 1, "normal": 2, "ignore": 3, "mixed": 4, "testing-only": 5, "on": 6, "off": 7}
+_sched = {"state": None, "seen": 0.0, "reported": 0.0}      # last state reported by the Pi
+_sched_q = []                                               # commands waiting for their turn on the Commands channel
+_sched_sent = []                                            # sent, not yet confirmed by a report from the Pi
+SCHED_CONFIRM_S = 300
+
+
+class SchedState(BaseModel):
+    sched: str = "off"
+    mode: str = "mixed"
+    test: list = []
+    ign: list = []
+    t: Optional[float] = None
+
+
+def _sched_target(cmd):
+    """(kind, key, value) a Pi report must show for the command to count as applied."""
+    a = cmd["action"]
+    if a in ("testing", "normal", "ignore"):
+        return ("role", cmd["ip"], a)
+    if a in ("mixed", "testing-only"):
+        return ("mode", None, a)
+    return ("enabled", None, a)
+
+
+def _sched_view():
+    from thingspeak_map import ip_from_node_id, node_id
+    st = _sched["state"]
+    roles = {}
+    if st:
+        for nid in st["test"]:
+            roles[ip_from_node_id(nid)] = "testing"
+        for nid in st["ign"]:
+            roles[ip_from_node_id(nid)] = "ignore"
+
+    def applied(cmd):
+        if not st:
+            return False
+        kind, key, val = _sched_target(cmd)
+        if kind == "role":
+            return roles.get(key, "normal") == val
+        if kind == "mode":
+            return st["mode"] == val
+        return (st["sched"] == "on") == (val == "on")
+    now = time.time()
+    _sched_sent[:] = [c for c in _sched_sent if not (applied(c) and _sched["reported"] >= c["sent_at"]) and now - c["sent_at"] < SCHED_CONFIRM_S]
+    nodes = [d for d in devices.values() if d["role"] == "node"]
+    ips = {d["ip"]: d for d in nodes}
+    for ip in roles:
+        ips.setdefault(ip, None)
+    return {
+        "relay": bool(os.environ.get("TX_RELAY") == "thingspeak" and CMD_CHANNEL and CMD_WRITE_KEY),
+        "known": st is not None,
+        "enabled": bool(st and st["sched"] == "on"),
+        "mode": st["mode"] if st else None,
+        "report_age_s": round(now - _sched["seen"]) if _sched["seen"] else None,
+        "nodes": [{"ip": ip, "id": str(node_id(ip)), "role": roles.get(ip, "normal"),
+                   "alive": bool(d and d["history"] and d["history"][-1]["rtt_ms"] is not None and now - d["last_probe"] < ALIVE_WINDOW_S)}
+                  for ip, d in sorted(ips.items())],
+        "pending": [{"action": c["action"], "ip": c.get("ip"), "state": "waiting to be sent"} for c in _sched_q]
+                   + [{"action": c["action"], "ip": c.get("ip"), "state": "sent, waiting for the Pi to confirm"} for c in _sched_sent],
+    }
+
+
+@app.get("/api/scheduler")
+def sched_get():
+    return _sched_view()
+
+
+@app.post("/api/scheduler/state")
+def sched_report(s: SchedState):
+    if s.sched not in ("on", "off"):
+        raise HTTPException(400, "bad state")
+    _sched["state"] = {"sched": s.sched, "mode": s.mode, "test": [str(x) for x in s.test], "ign": [str(x) for x in s.ign]}
+    _sched["seen"] = time.time()
+    _sched["reported"] = s.t or time.time()
+    return {"ok": True}
+
+
+class SchedCmd(BaseModel):
+    action: str
+    ip: Optional[str] = None
+
+
+@app.post("/api/scheduler/command")
+def sched_command(c: SchedCmd):
+    if not (os.environ.get("TX_RELAY") == "thingspeak" and CMD_CHANNEL and CMD_WRITE_KEY):
+        raise HTTPException(503, "needs the ThingSpeak Commands channel (THINGSPEAK_CMD_* in thingspeak.env)")
+    if c.action not in SCHED_ACTIONS:
+        raise HTTPException(400, "unknown action")
+    if c.action in ("testing", "normal", "ignore") and (not c.ip or c.ip not in {d["ip"] for d in devices.values()} | {n["ip"] for n in _sched_view()["nodes"]}):
+        raise HTTPException(400, "unknown node")
+    cmd = {"action": c.action, "ip": c.ip if c.action in ("testing", "normal", "ignore") else None}
+    # a newer command for the same thing replaces one that has not been sent yet
+    _sched_q[:] = [q for q in _sched_q if _sched_target(q)[:2] != _sched_target(cmd)[:2]]
+    _sched_q.append(cmd)
+    return {"queued": True, "ahead": len(_sched_q) - 1}
+
+
+def _send_sched(cmd):
+    import requests
+    from thingspeak_map import node_id
+    r = requests.post(f"{TS_BASE}/update.json", timeout=15, data={
+        "api_key": CMD_WRITE_KEY, "field1": node_id(cmd["ip"]) if cmd["ip"] else 0,
+        "status": f"sched:{SCHED_ACTIONS[cmd['action']]} {cmd['action']} {cmd['ip'] or ''}".strip()})
+    ok = r.headers.get("content-type", "").startswith("application/json") and r.json().get("entry_id")
+    if not ok:
+        raise RuntimeError("ThingSpeak refused it (one update per 15 s)")
+    _cmd_last[0] = time.time()
+
+
+async def _sched_sender():
+    while True:
+        await asyncio.sleep(1)
+        if _sched_q and time.time() - _cmd_last[0] >= 17:
+            cmd = _sched_q[0]
+            try:
+                await run_in_threadpool(_send_sched, cmd)
+                _sched_q.pop(0)
+                _sched_sent.append({**cmd, "sent_at": time.time()})
+                add_event("config", cmd["ip"] or "scheduler", f"Upload scheduler: {cmd['action']} sent to the Pi")
+            except Exception as e:
+                _cmd_last[0] = time.time() - 10          # try again in ~7 s
+                add_event("error", cmd["ip"] or "scheduler", f"Upload scheduler command not sent yet: {e}")
+
+
+@app.on_event("startup")
+async def _start_sched_sender():
+    asyncio.create_task(_sched_sender())
 
 
 @app.get("/api/knowledge-base")

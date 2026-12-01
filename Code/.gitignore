@@ -35,3 +35,11 @@ backend/field_analysis_cache.json
 .claude/
 CLAUDE.md
 .DS_Store
+
+# Upload scheduler: built on the Pi, state is local
+pi/scheduler/c/*.so
+pi/scheduler/c/queue-scheduler
+pi/scheduler/c/nodes.conf.lock
+*.sqlite3
+*.sqlite3-*
+use_scheduler

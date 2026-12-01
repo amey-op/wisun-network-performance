@@ -34,9 +34,15 @@ DATA = os.environ.get("WISUN_DATA") or (HERE if os.path.exists(os.path.join(HERE
 
 # Test points as numbered on the map (T6 was never tested, so the later points were renumbered on 1 Dec).
 POINTS = {"T1": (83.1, "LOS"), "T2": (68.1, "LOS"), "T3": (52.0, "LOS"), "T9": (60.5, "LOS"),
-          "T4": (36.5, "NLOS"), "T5": (21.5, "NLOS"), "T6": (20.1, "NLOS"), "T7": (30.6, "NLOS"), "T8": (46.2, "NLOS")}
+          "T4": (36.5, "NLOS"), "T5": (21.5, "NLOS"), "T6": (20.1, "NLOS"), "T7": (30.6, "NLOS"), "T8": (46.2, "NLOS"),
+          # 1 Dec runs, all with node 66da (map distances as set in all_runs.csv)
+          "LL1": (72.9, "LOS"), "LL2": (95.9, "LOS"), "LL3": (73.0, "LOS"), "LL4": (96.0, "LOS")}
 # names used at test time (in all_runs.csv and the export folders) -> current names
 OLD_NAMES = {"T7": "T6", "T8": "T7", "T9": "T8", "T10": "T9"}
+RENUMBERED_ON = pd.Timestamp("2026-12-01")   # runs that started before this still carry the old names; later runs use the new ones
+# Old runs left out of training (none now). The 20 Nov "T10" run (node 4113, 2 hops, same place as the new T9) and the new T9
+# (1 Dec, node 66da, 3 hops) are BOTH used: add "T10" here to drop the old one again.
+EXCLUDE_OLD = set()
 # static spots: (node suffix, from, to, distance, env, zone)
 STATIC = [("86d0", "2026-11-20 00:52", "2026-11-29 10:53", 65.0, "NLOS", "STATIC (695a spot)"),
           ("4113", "2026-11-20 01:25", "2099-01-01", 85.0, "LOS", "STATIC"),
@@ -105,11 +111,16 @@ def label(pi):
     with open(os.path.join(DATA, "test_runs", "all_runs.csv")) as f:
         for row in list(csv.reader(f))[1:]:
             point = row[3] if row[2].isdigit() else row[2]
-            point = OLD_NAMES.get(point, point)
+            a, b = pd.Timestamp(row[0]), pd.Timestamp(row[1])
+            if a < RENUMBERED_ON:
+                if point in EXCLUDE_OLD:
+                    continue
+                point = OLD_NAMES.get(point, point)
+            elif row[7].isdigit() and int(row[7]) == 0:
+                continue                      # an accidentally started run with no rows must not stretch a point's time span
             node = next((x for x in row if x.startswith("fd12:")), None)
             if point not in POINTS or not node:
                 continue
-            a, b = pd.Timestamp(row[0]), pd.Timestamp(row[1])
             s = spans.setdefault((node, point), [a, b])
             s[0], s[1] = min(s[0], a), max(s[1], b)
     for (node, point), (a, b) in spans.items():
