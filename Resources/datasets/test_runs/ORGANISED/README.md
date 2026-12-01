@@ -1,5 +1,9 @@
 # Team 32 Wi-SUN test data
 
+> **Renumbered on 1 Dec:** T6 was never tested, so the dashboard, map and analysis now call the points T1–T9:
+> folder `T7` = **T6** (20.1 m), `T8` = **T7** (30.6 m), `T9` = **T8** (46.2 m), `T10` = **T9** (60.5 m).
+> Folder and file names below keep the names used at test time.
+
 One folder per test point. File names are `<test>_<power>dBm.csv`; the distance, line-of-sight condition, node, timings
 and notes are inside each folder's `README.md`.
 

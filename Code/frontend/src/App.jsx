@@ -8,6 +8,7 @@ import Tour from './Tour';
 import { txBus } from './txBus';
 import CampusMap from './CampusMap';
 import SlideDecks from './SlideDecks';
+import FieldAnalysis from './FieldAnalysis';
 import { 
   Activity, 
   Radio, 
@@ -41,7 +42,8 @@ import {
   Check,
   Copy,
   ExternalLink,
-  GitBranch
+  GitBranch,
+  FlaskConical
 } from 'lucide-react';
 import { 
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, 
@@ -261,6 +263,14 @@ export default function App() {
         </button>
 
         <button 
+          className={`tab-btn ${activeTab === 'field-analysis' ? 'active' : ''}`}
+          onClick={() => setActiveTab('field-analysis')}
+        >
+          <FlaskConical size={15} />
+          <span>Field Analysis</span>
+        </button>
+
+        <button 
           className={`tab-btn ${activeTab === 'ai-optimizer' ? 'active' : ''}`}
           onClick={() => setActiveTab('ai-optimizer')}
         >
@@ -286,7 +296,7 @@ export default function App() {
       </nav>
 
       {/* KPI Header Strip */}
-      {activeTab !== 'home' && activeTab !== 'guide' && (
+      {activeTab !== 'home' && activeTab !== 'guide' && activeTab !== 'field-analysis' && (
       <section className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-header">
@@ -457,6 +467,8 @@ export default function App() {
 
       {/* TAB 2: CAMPUS MAP (add / move / delete nodes) */}
       {activeTab === 'map' && <CampusMap theme={theme} />}
+
+      {activeTab === 'field-analysis' && <FieldAnalysis />}
 
       {/* TAB 3: TX POWER CHARACTERIZATION STUDIO */}
       {activeTab === 'tx-power-studio' && txAnalytics && (

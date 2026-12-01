@@ -24,6 +24,7 @@ backend/test_runs/
 backend/archive/
 backend/pi_data/
 backend/_old_mock/
+backend/field_analysis_cache.json
 
 # Backups, logs, editors, OS
 *.bak*

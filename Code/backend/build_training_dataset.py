@@ -32,8 +32,11 @@ OUT = os.path.join(HERE, "training_dataset.csv")
 DATA = os.environ.get("WISUN_DATA") or (HERE if os.path.exists(os.path.join(HERE, "archive", "pi", "real_telemetry.csv"))
                                         else os.path.normpath(os.path.join(HERE, "..", "..", "Resources", "datasets")))
 
-POINTS = {"T1": (83.1, "LOS"), "T2": (68.1, "LOS"), "T3": (52.0, "LOS"), "T10": (60.5, "LOS"),
-          "T4": (36.5, "NLOS"), "T5": (21.5, "NLOS"), "T7": (20.1, "NLOS"), "T8": (30.6, "NLOS"), "T9": (46.2, "NLOS")}
+# Test points as numbered on the map (T6 was never tested, so the later points were renumbered on 1 Dec).
+POINTS = {"T1": (83.1, "LOS"), "T2": (68.1, "LOS"), "T3": (52.0, "LOS"), "T9": (60.5, "LOS"),
+          "T4": (36.5, "NLOS"), "T5": (21.5, "NLOS"), "T6": (20.1, "NLOS"), "T7": (30.6, "NLOS"), "T8": (46.2, "NLOS")}
+# names used at test time (in all_runs.csv and the export folders) -> current names
+OLD_NAMES = {"T7": "T6", "T8": "T7", "T9": "T8", "T10": "T9"}
 # static spots: (node suffix, from, to, distance, env, zone)
 STATIC = [("86d0", "2026-11-20 00:52", "2026-11-29 10:53", 65.0, "NLOS", "STATIC (695a spot)"),
           ("4113", "2026-11-20 01:25", "2099-01-01", 85.0, "LOS", "STATIC"),
@@ -102,6 +105,7 @@ def label(pi):
     with open(os.path.join(DATA, "test_runs", "all_runs.csv")) as f:
         for row in list(csv.reader(f))[1:]:
             point = row[3] if row[2].isdigit() else row[2]
+            point = OLD_NAMES.get(point, point)
             node = next((x for x in row if x.startswith("fd12:")), None)
             if point not in POINTS or not node:
                 continue

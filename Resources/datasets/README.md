@@ -1,11 +1,15 @@
 # Datasets
 
-Everything collected from the Wi-SUN network on the IIIT Hyderabad campus, 19 Nov → 1 Dec 2026. Times are IST
+> **Test point names:** T6 was never tested, so the dashboard and analysis number the points T1–T9. In these
+> folders and in `all_runs.csv` the names used on the day remain: `T7` = **T6** (20.1 m), `T8` = **T7** (30.6 m),
+> `T9` = **T8** (46.2 m), `T10` = **T9** (60.5 m). `training_dataset.csv` uses the new names.
+
+Everything collected from the Wi-SUN network on the IIIT Hyderabad campus, 19 Nov → 1 Dec 2026 (12:09). Times are IST
 unless a file says UTC (ThingSpeak `created_at` is UTC).
 
 | Path | What it is |
 |---|---|
-| `archive/pi/real_telemetry.csv` | **The complete record.** Every 10 s sample of every node logged by the Raspberry Pi border router (~110k rows, 19 Nov → 1 Dec 11:03) |
+| `archive/pi/real_telemetry.csv` | **The complete record.** Every 10 s sample of every node logged by the Raspberry Pi border router (103k rows, 19 Nov → 1 Dec 12:09) |
 | `archive/pi/sensor_readings.csv` | Temperature / humidity from the Si7021 on node 4113 (22–29 Nov); the 66da rows are not real readings |
 | `archive/thingspeak_link.csv`, `thingspeak_health.csv`, `thingspeak_br.csv` | Raw ThingSpeak channels (link quality, node health incl. cumulative failed frames and uptime, border router) as archived by the laptop |
 | `test_runs/ORGANISED/T1 … T10/` | Test route: one folder per point, `T<n>_<P>dBm.csv` per TX power, `T<n>_ALL.csv`, `T<n>_summary.csv` and a README |
@@ -32,9 +36,9 @@ The AI training set built from these files is `Code/backend/training_dataset.csv
 
 | Node | Role | Place |
 |---|---|---|
-| 66da | Test node | T1–T9 (see `all_runs.csv`) |
-| 4113 | T10 test (20 Nov), then static | 60.5 m LOS → 85.0 m LOS |
-| 86d0 | T10 test (20 Nov), then static | 65.0 m NLOS (later 695a's spot), retired 29 Nov |
+| 66da | Test node | T1–T8 (see `all_runs.csv`) |
+| 4113 | T9 test (old T10, 20 Nov), then static | 60.5 m LOS → 85.0 m LOS |
+| 86d0 | T9 test (old T10, 20 Nov), then static | 65.0 m NLOS (later 695a's spot), retired 29 Nov |
 | 6a4b | Static | 28.0 m LOS |
 | 8063 | Static | 6.2 m LOS |
 | 695a | Static | 65.0 m NLOS, 2 hops via 6a4b |
@@ -43,4 +47,4 @@ The AI training set built from these files is `Code/backend/training_dataset.csv
 Distances are from the border-router pin to each place on the campus map (`Code/backend/map_nodes.json`). Folder
 and file names keep the distance shown at test time, before the pins were corrected (T1 80.9 → 83.1 m,
 T2 65.8 → 68.1, T3 51.3 → 52.0, T4 37.5 → 36.5, T5 20.3/21.5 → 21.5, T10 60.1 → 60.5); the names also say `LOS` for
-every point, but T4, T5, T7, T8 and T9 are NLOS.
+every point, but T4, T5, T6, T7 and T8 (folders T4, T5, T7, T8, T9) are NLOS.

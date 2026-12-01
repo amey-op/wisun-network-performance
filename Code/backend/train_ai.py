@@ -42,6 +42,13 @@ def train_and_save_model(extra_df=None, extra_weight=1):
         print(f"Trained {name}: MSE = {mse:.3f}")
         trained_models[name] = model
 
+    if extra_df is not None and len(extra_df):
+        # physics-guided model on the real field data (see field_model.py); used for predictions when present
+        from field_model import FieldModel
+        fm = FieldModel().fit(extra_df)
+        trained_models["field_model"] = fm
+        print(f"Trained field_model on {fm.n_rows} real rows, path-loss exponent {fm.path_loss_exponent()}")
+
     model_path = os.path.join(os.path.dirname(__file__), "wisun_tx_power_ai.pkl")
     with open(model_path, 'wb') as f:
         pickle.dump(trained_models, f)
@@ -64,8 +71,18 @@ def predict_optimal_tx_power(distance: float, target_pdr: float, environment: st
 
     candidates = []
 
+    field = models.get("field_model") if models else None
+    measured = {}
+    if field is not None:
+        for r in field.predict(distance, environment, tx_powers):
+            measured[r["tx_power"]] = r
+
     for tx in tx_powers:
-        if models and "pdr_model" in models:
+        if tx in measured:
+            r = measured[tx]
+            pred_pdr, pred_rsl, pred_etx = r["pdr"], r["rsl"], r["etx"]
+            pred_lat, pred_churn, pred_hops = r["latency"], r["churn"], r["hops"]
+        elif models and "pdr_model" in models:
             inp = pd.DataFrame({
                 "distance_m": [distance],
                 "tx_power_dbm": [tx],
@@ -114,6 +131,8 @@ def predict_optimal_tx_power(distance: float, target_pdr: float, environment: st
             "churn": pred_churn,
             "fade_margin": fade_margin,
             "hops": None if pred_hops is None else round(pred_hops, 1),
+            "source": measured[tx]["source"] if tx in measured else "model",
+            "rows": measured[tx]["rows"] if tx in measured else 0,
             "current_ma": tx_current_map[tx]
         })
 

@@ -58,43 +58,43 @@
     "environment": "NLOS"
   },
   "n-fa6b66": {
-    "name": "T7",
+    "name": "T6",
     "zone": "",
     "type": "node",
     "lat": 17.445398981092477,
     "lng": 78.34973596271466,
     "test": true,
-    "seq": 7,
+    "seq": 6,
     "environment": "NLOS"
   },
   "n-56e3dd": {
-    "name": "T8",
+    "name": "T7",
     "zone": "",
     "type": "node",
     "lat": 17.44530814240382,
     "lng": 78.34984596474091,
     "test": true,
-    "seq": 8,
+    "seq": 7,
     "environment": "NLOS"
   },
   "n-563116": {
-    "name": "T9",
+    "name": "T8",
     "zone": "",
     "type": "node",
     "lat": 17.445205937367597,
     "lng": 78.34997227091102,
     "test": true,
-    "seq": 9,
+    "seq": 8,
     "environment": "NLOS"
   },
   "n-1a6a2a": {
-    "name": "T10",
+    "name": "T9",
     "zone": "",
     "type": "node",
     "lat": 17.445110625658003,
     "lng": 78.35007744216998,
     "test": true,
-    "seq": 10,
+    "seq": 9,
     "environment": "LOS"
   },
   "n-3d6aea": {
@@ -145,5 +145,45 @@
     "lng": 78.34922909640342,
     "device_ip": "fd12:3456::eae:5fff:fe52:695a",
     "environment": "NLOS"
+  },
+  "n-61955a": {
+    "name": "LL1",
+    "zone": "",
+    "type": "node",
+    "lat": 17.44510807562765,
+    "lng": 78.34891484271874,
+    "test": true,
+    "seq": 10,
+    "environment": "LOS"
+  },
+  "n-b8a85c": {
+    "name": "LL2",
+    "zone": "",
+    "type": "node",
+    "lat": 17.44528915319435,
+    "lng": 78.34865620067612,
+    "test": true,
+    "seq": 11,
+    "environment": "LOS"
+  },
+  "n-b02796": {
+    "name": "LL3",
+    "zone": "",
+    "type": "node",
+    "lat": 17.4446809320564,
+    "lng": 78.34951970721411,
+    "test": true,
+    "seq": 12,
+    "environment": "LOS"
+  },
+  "n-7a8300": {
+    "name": "LL4",
+    "zone": "",
+    "type": "node",
+    "lat": 17.44449088356051,
+    "lng": 78.34974510760627,
+    "test": true,
+    "seq": 13,
+    "environment": "LOS"
   }
 }

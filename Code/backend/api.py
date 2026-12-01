@@ -9,6 +9,7 @@ serial_bridge.py, or from a direct UDP listener (UDP_PORT). Old mock version: _o
 import asyncio
 import os
 import statistics
+import threading
 import time
 from collections import deque
 from typing import Optional
@@ -193,6 +194,13 @@ def get_prediction(distance: float = 60.0, target_pdr: float = 95.0, environment
     distance = min(max(distance, 5.0), 85.0)    # only the range we have measured (8063 at 6.2 m to 4113 at 85 m)
     result = predict_optimal_tx_power(distance=distance, target_pdr=target_pdr, environment=environment)
     return result
+
+@app.get("/api/field-analysis")
+def get_field_analysis():
+    """Measured results for the Field Analysis page (computed from training_dataset.csv, cached)."""
+    import field_analysis
+    return field_analysis.analysis()
+
 
 @app.get("/api/tx-power-analytics")
 def get_tx_power_analytics():
@@ -635,6 +643,8 @@ def kb_retrain():
 @app.on_event("startup")
 def _start_kb():
     knowledge.start_background_training()
+    import field_analysis      # warm the Field Analysis cache in the background (first build takes ~30 s)
+    threading.Thread(target=field_analysis.analysis, daemon=True).start()
 
 
 _DIST = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")

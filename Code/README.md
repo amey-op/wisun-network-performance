@@ -12,7 +12,9 @@ Code/
 │   ├── thingspeak_pull.py         Laptop: reads ThingSpeak and feeds the dashboard; keeps a raw archive
 │   ├── thingspeak_map.py          Field layout shared by push and pull (node id <-> address)
 │   ├── knowledge.py               Logs every sample to CSV, retrains the AI, sets TX power over CoAP
-│   ├── train_ai.py                Random-forest models + TX-power recommendation
+│   ├── train_ai.py                Trains the models + TX-power recommendation
+│   ├── field_model.py             Physics-guided model on the real data (used for predictions)
+│   ├── field_analysis.py          Measured results for the Field Analysis page (/api/field-analysis)
 │   ├── build_training_dataset.py  Builds training_dataset.csv from all collected data (see below)
 │   ├── test_runs.py               Test-route sessions: start at a point, export per-power CSVs and summaries
 │   ├── node_tracker.py            Node online/offline and reconnect tracking
@@ -25,10 +27,10 @@ Code/
 │   ├── training_dataset.csv       AI training data (102,503 rows), built from Resources/datasets
 │   ├── real_telemetry.csv         Older samples logged by the laptop dashboard (also used for training)
 │   ├── experiment_results.csv     Simulated starter dataset
-│   ├── map_nodes.json             Campus map: border router, static nodes, test points T1–T10 with LOS/NLOS
+│   ├── map_nodes.json             Campus map: border router, static nodes, test points T1–T9 with LOS/NLOS
 │   ├── thingspeak.env.example     Template for ThingSpeak channel IDs and keys
 │   └── static/index.html          Minimal fallback page (/live) that needs no frontend build
-├── frontend/                      React + Vite dashboard (src/, public/)
+├── frontend/                      React + Vite dashboard (src/, public/); FieldAnalysis.jsx = graphs of the measured data
 ├── pi/                            Raspberry Pi deployment
 │   ├── bin/wisun                  Status / logs / restart helper (`wisun help`)
 │   ├── bin/set_tx_power.py        Set a node's TX power directly from the Pi
@@ -49,16 +51,27 @@ Code/
 
 ## AI model
 
-- Inputs: distance (m), TX power (dBm), NLOS flag. Outputs: RSL, MAC success, ETX, latency, parent changes, hops.
-- `train_ai.py` trains one random forest per output on `experiment_results.csv` (simulated) plus every real row with
-  a known distance (`knowledge.real_rows()`: `training_dataset.csv` + older rows of `real_telemetry.csv`).
-- `predict_optimal_tx_power()` tries 10, 14 and 20 dBm and returns the lowest that meets the target success rate.
-  The API limits the distance to the measured range (5–85 m).
+- Inputs: distance (m), TX power (dBm), LOS/NLOS. Outputs: RSL, MAC success, ETX, latency, parent changes, hops.
+- `field_model.py` (trained by `train_ai.py` on every real row with a known place, saved in `wisun_tx_power_ai.pkl`):
+  1. Path loss (TX − RSL) belongs to the place, not the power: per measured place the median over its powers;
+     for other distances a log-distance fit per environment (PL = A + 10·n·log10 d). RSL(tx) = tx − path loss.
+  2. MAC success and ETX are learned against fade margin (RSL above −96 dBm) and LOS/NLOS with monotonic gradient
+     boosting, every place × power group weighted equally.
+  3. A power measured at a place (≥ 3 rows) uses the measurement; an unmeasured one uses the curve shifted by how
+     that place did at its measured powers. Across powers, success can only rise and ETX only fall.
+  4. Hops, latency and parent changes: gradient boosting on (log distance, TX power, LOS/NLOS).
+- `predict_optimal_tx_power()` tries 10, 14 and 20 dBm and returns the lowest that meets the target success rate;
+  each candidate says whether it was measured or estimated. The API limits the distance to 5–85 m. The older random
+  forests (with the simulated `experiment_results.csv`) are kept only as a fallback.
+- `field_analysis.py` computes the Field Analysis page: diagnosis (RSL drop vs delivery drop when lowering the
+  power), path loss vs distance, delivery vs fade margin, MAC-success heatmap, per-point charts, energy vs
+  reliability, model vs measured on unseen places, static timelines. Cached in `field_analysis_cache.json`.
 
 ### Training dataset (`build_training_dataset.py`)
 
 Takes every row of the Pi's 10 s log and labels it with the node's place (map distance + LOS/NLOS):
-static nodes by their deployment period, the test node by its time at each test point (`all_runs.csv`).
+static nodes by their deployment period, the test node by its time at each test point (`all_runs.csv`;
+old point names T7–T10 are translated to T6–T9).
 
 - Static rows are kept exactly as recorded.
 - Test-route rows: the node reports MAC success cumulatively since it started, so in a 5-sample window at a new power

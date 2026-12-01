@@ -28,8 +28,8 @@ find the lowest TX power that still gives reliable delivery at a given distance 
 | Nodes | xG28 Dual Band +20 dBm radio boards (BRD4401C) running *Wi-SUN Node Monitoring*; one with an Si7021 temperature/humidity sensor |
 | Collector (Pi) | `br_collector.py`: every 10 s pings each node, reads its statistics, rank, parent and TX power over CoAP, saves every sample to CSV and uploads to ThingSpeak |
 | TX-power control | Dashboard → ThingSpeak *Commands* channel → `tx_relay.py` on the Pi → CoAP to the node (saved to NVM, node rebooted so the new power is applied) |
-| Dashboard | `api.py` (FastAPI) + React frontend: live telemetry, campus map with test route, test runner/exporter, AI optimizer, guide |
-| AI model | Random forest (`train_ai.py`) on distance, TX power and LOS/NLOS → predicts RSL, MAC success, ETX, latency, parent changes and hops; recommends the lowest TX power that meets a target success rate |
+| Dashboard | `api.py` (FastAPI) + React frontend: live telemetry, campus map with test route, test runner/exporter, Field Analysis (graphs of the measured data), AI optimizer, guide |
+| AI model | Physics-guided model on the real data (`field_model.py`): path loss learned per place and per environment, MAC success and ETX learned against fade margin with monotonic gradient boosting, measurements used where they exist → predicts RSL, MAC success, ETX, latency, parent changes and hops; recommends the lowest TX power that meets a target success rate |
 
 ## 3. Experiments
 
@@ -50,22 +50,27 @@ find the lowest TX power that still gives reliable delivery at a given distance 
 |---|---|---|---|---|---|---|
 | T1 | 83.1 m | LOS | | T4 | 36.5 m | NLOS |
 | T2 | 68.1 m | LOS | | T5 | 21.5 m | NLOS |
-| T3 | 52.0 m | LOS | | T7 | 20.1 m | NLOS |
-| T10 | 60.5 m | LOS | | T8 | 30.6 m | NLOS |
-| | | | | T9 | 46.2 m | NLOS |
+| T3 | 52.0 m | LOS | | T6 | 20.1 m | NLOS |
+| T9 | 60.5 m | LOS | | T7 | 30.6 m | NLOS |
+| | | | | T8 | 46.2 m | NLOS |
 
 Distances are measured from the border-router pin to each point on the campus map. The border router is on a
 terrace: the far points look at it at a shallow angle and see it clearly (LOS), while the nearer points look up
-steeply past the building edge and trees (NLOS).
+steeply past the building edge and trees (NLOS). The points are numbered T1–T9 in the dashboard and analysis; the
+export folders keep the names used on the day (T7–T10 there are T6–T9 here, see `Resources/datasets/README.md`).
 
 ## 4. Results
 
 - **LOS links work at 10 dBm.** At T1–T3 and for the static LOS nodes, MAC success stayed at 96–100 % at 10 dBm,
   so 20 dBm is not needed. 10 dBm draws 35 mA against 125 mA at 20 dBm (72 % less).
-- **NLOS links need 14–20 dBm**, and distance matters less than obstruction. The closest test points (T5 at 21.5 m,
-  T8 at 30.6 m) were weaker than T1 at 83 m, and T9 (46 m) stayed below 70 % success even at 20 dBm.
+- **NLOS links need 14–20 dBm**, and distance matters less than obstruction. LOS path loss grows with distance
+  (path-loss exponent n ≈ 2.7), while NLOS path loss is about 90 dB whether 20 m or 65 m away. The closest test points
+  (T5 at 21.5 m, T7 at 30.6 m) were weaker than T1 at 83 m, and T8 (46 m) stayed below 70 % success even at 20 dBm.
+- **Telling LOS from NLOS by lowering the power (20 → 10 dBm):** at LOS points the signal fell 6–11 dB but delivery
+  held; at NLOS points delivery fell with the signal (5–24 points). This matches the site labels at every point where
+  the power change took effect.
 - **The mesh routes around weak links.** Nodes choose parents by total path cost (ETX), not by "direct if possible":
-  T4, T7 and T8 went through other nodes (2–3 hops) at some powers, 695a always routes through 6a4b, and lowering
+  T4, T6 and T7 went through other nodes (2–3 hops) at some powers, 695a always routes through 6a4b, and lowering
   8063 to 10 dBm made nearby nodes re-route briefly while it rejoined.
 - **Measurement detail:** the node reports MAC success cumulatively since it started, so in the short test windows
   the value still carried the previous power level. For the test-route data the success rate is rebuilt per interval
@@ -75,12 +80,13 @@ Model recommendations (target ≥ 95 % success):
 
 | Where | Recommended TX power |
 |---|---|
-| T1, T2, T3, T10, static LOS nodes | 10 dBm |
-| T4, T7 (NLOS) | 14 dBm |
-| T5, T8, T9 (NLOS) | 20 dBm (T8 and T9 still fall short) |
+| T1, T2, T3, T9, static LOS nodes | 10 dBm |
+| T4, T6 (NLOS) | 14 dBm |
+| T5, T7, T8, 65 m NLOS spot | 20 dBm (T7, T8 and the 65 m spot still fall short) |
 
-The model reproduces the measured points well, but it only knows the places and powers that were measured
-(5–85 m): for a power never tried at a place it borrows from other places.
+Tested on places it has never seen (leave-one-place-out), the model is off by about 9 dB in RSL and 6 points in MAC
+success. Where a power was not measured at a place it estimates it from that place's path loss, so more power never
+predicts worse delivery. The **Field Analysis** page of the dashboard shows all of these results as graphs.
 
 ## 5. Repository Layout
 
@@ -137,7 +143,7 @@ The rest of the project was done by us:
   diagnosing the many failures along the way, using the Silicon Labs official documentation.
 - **Raspberry Pi border router and ThingSpeak:** moving the border router to the Raspberry Pi on the terrace,
   creating and configuring the ThingSpeak channels, and running the data upload and remote TX-power control through them.
-- **Field work:** deploying the static nodes, carrying out the test route (T1–T10) and collecting all the data.
+- **Field work:** deploying the static nodes, carrying out the test route (T1–T9) and collecting all the data.
 
 ## 9. References
 - Silicon Labs, Wi-SUN Linux Border Router with CPCd: https://docs.silabs.com/wisun/latest/wisun-linux-border-router/cpcd-uart-with-wsbrd
