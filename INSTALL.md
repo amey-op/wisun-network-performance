@@ -44,7 +44,7 @@ cd Code/backend
 .venv/bin/python api.py
 ```
 
-Open http://localhost:8000/. The Field Analysis page, AI Optimizer & Tx Power Studio, campus map (test points,
+Open http://localhost:8000/. The Field Analysis page, AI Optimizer, campus map (test points,
 distances, LOS/NLOS) and the guide work from the stored data. The live panels stay empty.
 
 **B. Remote dashboard (live data through ThingSpeak)**

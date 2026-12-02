@@ -72,7 +72,6 @@ export default function App() {
   const [data, setData] = useState([]);
   const [livePackets, setLivePackets] = useState([]);
   const [campusNodes, setCampusNodes] = useState([]);
-  const [txAnalytics, setTxAnalytics] = useState(null);
 
   // AI Optimizer State
   const [distance, setDistance] = useState(60);
@@ -107,17 +106,15 @@ export default function App() {
 
   const fetchInitialData = async () => {
     try {
-      const [statsRes, dataRes, nodesRes, txAnalyticsRes] = await Promise.all([
+      const [statsRes, dataRes, nodesRes] = await Promise.all([
         axios.get(`${API_BASE}/stats`).catch(() => ({ data: null })),
         axios.get(`${API_BASE}/data`).catch(() => ({ data: [] })),
-        axios.get(`${API_BASE}/campus-nodes`).catch(() => ({ data: [] })),
-        axios.get(`${API_BASE}/tx-power-analytics`).catch(() => ({ data: null }))
+        axios.get(`${API_BASE}/campus-nodes`).catch(() => ({ data: [] }))
       ]);
 
       if (statsRes.data) setStats(statsRes.data);
       if (dataRes.data) setData(dataRes.data);
       if (nodesRes.data) setCampusNodes(nodesRes.data);
-      if (txAnalyticsRes.data) setTxAnalytics(txAnalyticsRes.data);
     } catch (err) {
       console.error("Failed to load initial metrics", err);
     }
@@ -277,7 +274,7 @@ export default function App() {
           onClick={() => setActiveTab('ai-optimizer')}
         >
           <Cpu size={15} />
-          <span>AI Optimizer &amp; Tx Power Studio</span>
+          <span>AI Optimizer</span>
         </button>
 
         <button 
@@ -732,124 +729,6 @@ export default function App() {
           )}
         </div>
       )}
-
-      {/* Tx power studio, merged into the AI optimizer tab: how each power behaves over distance */}
-      {activeTab === 'ai-optimizer' && txAnalytics && (
-        <div style={{ marginTop: '1.25rem' }}>
-          <div className="panel" style={{ borderLeft: '4px solid var(--accent-emerald)' }}>
-            <div className="panel-header">
-              <div className="panel-title">
-                <BarChart3 size={18} color="var(--accent-emerald)" />
-                <span>Tx Power &amp; Routing Studio: how each power behaves with distance</span>
-              </div>
-              <span className="panel-tag">10 vs 14 vs 20 dBm</span>
-            </div>
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: 0 }}>
-              The charts below show how delivery and ETX change with distance at each power, and the decision matrix summarises the trade-off the optimiser above works from.
-            </p>
-          </div>
-          <div className="grid-2col">
-            {/* PDR Cliff vs Distance */}
-            <div className="panel">
-              <div className="panel-header">
-                <div className="panel-title">
-                  <ShieldCheck size={16} color="#10b981" />
-                  <span>PDR Reliability Cliff vs Distance</span>
-                </div>
-                <span className="panel-tag">10 vs 14 vs 20 dBm</span>
-              </div>
-              <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
-                Illustrating the packet delivery drop-off cliff across varying campus distances.
-              </p>
-
-              <div style={{ height: '260px', width: '100%' }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={txAnalytics.distance_comparison} margin={{ top: 10, right: 10, bottom: 0, left: -20 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
-                    <XAxis dataKey="distance_m" stroke="var(--text-muted)" fontSize={12} unit="m" tickLine={false} />
-                    <YAxis domain={[0, 100]} stroke="var(--text-muted)" fontSize={12} unit="%" tickLine={false} />
-                    <Tooltip contentStyle={tooltipStyle} />
-                    <Legend wrapperStyle={{ fontSize: '0.75rem', paddingTop: '10px' }} />
-                    <Line type="monotone" dataKey="pdr_10dbm" stroke="#10b981" strokeWidth={2.5} name={`10 dBm (${MA[10]} mA)`} dot={{ r: 3 }} />
-                    <Line type="monotone" dataKey="pdr_14dbm" stroke="#3b82f6" strokeWidth={2.5} name={`14 dBm (${MA[14]} mA)`} dot={{ r: 3 }} />
-                    <Line type="monotone" dataKey="pdr_20dbm" stroke="#f59e0b" strokeWidth={2.5} name={`20 dBm (${MA[20]} mA)`} dot={{ r: 3 }} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            {/* ETX vs Distance Degradation */}
-            <div className="panel">
-              <div className="panel-header">
-                <div className="panel-title">
-                  <GitBranch size={16} color="#8b5cf6" />
-                  <span>Expected Transmission Count (ETX) vs Distance</span>
-                </div>
-                <span className="panel-tag">ROUTING EFFICIENCY</span>
-              </div>
-              <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
-                ETX = 1.0 represents perfect single-try transmissions; values &gt; 1.5 signify retransmission latency.
-              </p>
-
-              <div style={{ height: '260px', width: '100%' }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={txAnalytics.distance_comparison} margin={{ top: 10, right: 10, bottom: 0, left: -20 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
-                    <XAxis dataKey="distance_m" stroke="var(--text-muted)" fontSize={12} unit="m" tickLine={false} />
-                    <YAxis domain={[1.0, 4.0]} stroke="var(--text-muted)" fontSize={12} tickLine={false} />
-                    <Tooltip contentStyle={tooltipStyle} />
-                    <Legend wrapperStyle={{ fontSize: '0.75rem', paddingTop: '10px' }} />
-                    <Line type="monotone" dataKey="etx_10dbm" stroke="#10b981" strokeWidth={2} name="ETX @ 10 dBm" dot={{ r: 3 }} />
-                    <Line type="monotone" dataKey="etx_14dbm" stroke="#3b82f6" strokeWidth={2} name="ETX @ 14 dBm" dot={{ r: 3 }} />
-                    <Line type="monotone" dataKey="etx_20dbm" stroke="#f59e0b" strokeWidth={2} name="ETX @ 20 dBm" dot={{ r: 3 }} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </div>
-
-          {/* The Goldilocks Zone Matrix */}
-          <div className="panel">
-            <div className="panel-header">
-              <div className="panel-title">
-                <Sliders size={16} color="#2563eb" />
-                <span>Wi-SUN Transmission Power Level Decision Matrix</span>
-              </div>
-              <span className="panel-tag">TRADE-OFF EVALUATION</span>
-            </div>
-
-            <div className="data-table-container">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Power Level</th>
-                    <th>Effective Reach</th>
-                    <th>Reliability (PDR)</th>
-                    <th>ETX Range</th>
-                    <th>Congestion &amp; Collisions</th>
-                    <th>Remarks</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {txAnalytics.goldilocks_matrix.map((row, idx) => (
-                    <tr key={idx}>
-                      <td style={{ fontWeight: 700, color: idx === 0 ? 'var(--accent-emerald)' : idx === 1 ? 'var(--accent-blue)' : 'var(--accent-amber)' }}>
-                        {row.level}
-                      </td>
-                      <td>{row.range_capacity}</td>
-                      <td>{row.pdr_rating}</td>
-                      <td style={{ fontFamily: 'var(--font-mono)' }}>{row.etx_rating}</td>
-                      <td>{row.interference_impact}</td>
-                      <td style={{ fontWeight: 600, color: idx === 1 ? 'var(--accent-emerald)' : 'inherit' }}>{row.verdict}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
 
     {tourOn && <Tour onNavigate={(t) => { setActiveTab(t); }} onClose={closeTour} />}
     </div>

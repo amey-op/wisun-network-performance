@@ -114,7 +114,7 @@ export default function GuidePage({ focus, startTour, go }) {
               ['Overview', 'Start here. A plain-language verdict and four health cards.', 'home'],
               ['Live Telemetry & Signals', 'Real, detailed measurements of your border router and node, the Tx power control and the connection log.', 'overview'],
               ['Campus Mesh Topology', 'Map of where the devices are.', 'map'],
-              ['AI Optimizer & Tx Power Studio', 'Ask the AI for the best Tx power for a given distance and target, and see how 10 / 14 / 20 dBm compare over distance.', 'ai-optimizer'],
+              ['AI Optimizer', 'Ask the AI for the best Tx power for a given distance, environment and delivery target.', 'ai-optimizer'],
             ].map(([t, d, id]) => <button key={id} className="gd-page-card" onClick={() => go(id)}><b>{t}</b><span>{d}</span></button>)}
           </div>
         </section>
