@@ -72,7 +72,7 @@ Code/
   forests (with the simulated `experiment_results.csv`) are kept only as a fallback.
 - `field_analysis.py` computes the Field Analysis page: diagnosis (RSL drop vs delivery drop when lowering the
   power), path loss vs distance, delivery vs fade margin, MAC-success heatmap, per-point charts, power profile,
-  static timelines. (The API also returns energy vs reliability and model vs measured data, which the page no longer draws.) Cached in `field_analysis_cache.json`.
+  an AI prediction check (measured against predicted for each place, built from the model-vs-measured data), static timelines. Cached in `field_analysis_cache.json`.
 
 ### Training dataset (`build_training_dataset.py`)
 

@@ -132,6 +132,52 @@ function PowerProfile() {
   );
 }
 
+// ---- how close the AI is: measured against predicted, one row per place (each place predicted without its own data)
+function AiCheck({ held, maePdr, maeRsl }) {
+  const [metric, setMetric] = useState('pdr');
+  const [tx, setTx] = useState(10);
+  const pdr = metric === 'pdr';
+  const [mk, pk] = pdr ? ['measured_pdr', 'predicted_pdr'] : ['measured_rsl', 'predicted_rsl'];
+  const rows = held.filter((r) => r.tx === tx).sort((x, y) => x.distance_m - y.distance_m);
+  const off = (r) => Math.abs(r[pk] - r[mk]);
+  const avg = rows.length ? rows.reduce((t, r) => t + off(r), 0) / rows.length : null;
+  const len = (v) => Math.max(2, Math.min(100, pdr ? v : ((v + 110) / 80) * 100));      // signal: −110 dBm = empty, −30 dBm = full
+  const tone = (x) => (x <= (pdr ? 3 : 4) ? 'var(--accent-emerald)' : x <= (pdr ? 8 : 10) ? 'var(--accent-amber)' : 'var(--accent-rose)');
+  const unit = pdr ? 'pts' : 'dB';
+  return (
+    <Card wide icon={Cpu} title="How close is the AI's prediction?"
+      takeaway={`For every place, the AI predicts the result without ever having seen that place's data. Blue is what was measured, orange is what the AI predicted, and the number on the right is how far off it was. Over all places it is off by about ${maePdr} points of delivery and ${maeRsl} dB of signal.`}>
+      <div className="fa-ai-controls">
+        <div className="fa-seg">
+          <button className={pdr ? 'on' : ''} onClick={() => setMetric('pdr')}>Delivery (%)</button>
+          <button className={!pdr ? 'on' : ''} onClick={() => setMetric('rsl')}>Signal (dBm)</button>
+        </div>
+        <div className="fa-seg">
+          {[10, 14, 20].map((p) => <button key={p} className={tx === p ? 'on' : ''} onClick={() => setTx(p)}>{p} dBm</button>)}
+        </div>
+        {avg != null && <span className="fa-ai-avg">At {tx} dBm the AI is off by <b>{avg.toFixed(1)} {unit}</b> on average</span>}
+      </div>
+      <div className="fa-ai-legend"><span><i style={{ background: 'var(--fa-s1)' }} /> Measured</span><span><i style={{ background: 'var(--fa-s2)' }} /> AI prediction</span></div>
+      <div className="fa-ai-list">
+        {rows.map((r) => {
+          const x = off(r);
+          return (
+            <div key={`${r.place}-${r.tx}`} className="fa-ai-row">
+              <span className="fa-ai-place"><b>{r.place}</b><small>{r.distance_m} m · {r.environment}</small></span>
+              <div className="fa-ai-bars">
+                <div className="fa-ai-bar" style={{ width: `${len(r[mk])}%`, background: 'var(--fa-s1)' }}><span>{r[mk].toFixed(1)}{pdr ? ' %' : ' dBm'}</span></div>
+                <div className="fa-ai-bar" style={{ width: `${len(r[pk])}%`, background: 'var(--fa-s2)' }}><span>{r[pk].toFixed(1)}{pdr ? ' %' : ' dBm'}</span></div>
+              </div>
+              <span className="fa-ai-off" style={{ color: tone(x) }}>off by {x.toFixed(1)} {unit}</span>
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
+
 function Stat({ label, value, sub }) {
   return (<div className="fa-stat"><div className="fa-stat-label">{label}</div><div className="fa-stat-value">{value}</div><div className="fa-stat-sub">{sub}</div></div>);
 }
@@ -382,6 +428,8 @@ export default function FieldAnalysis() {
         <PointCarousel tests={d.tests} byPlace={d.byPlace} />
 
         <PowerProfile />
+
+        <AiCheck held={d.held} maePdr={d.maePdr} maeRsl={d.maeRsl} />
 
         <Card wide icon={Clock} title="Static nodes over time" takeaway="Hourly averages. 8063: the signal fell about 9 dB when the power really dropped to 10 dBm (applied with a reboot), but did not move at the earlier '14 dBm' command, and its jump on 29 Nov evening happened at a constant 20 dBm, so it was a physical change, not the power. Also see 6a4b's week at 0 dBm and 695a's route-cost (rank) jump on 1 Dec while its signal stayed the same."
           table={{ cols: [['t', 'Hour'], ['tx', 'TX dBm'], ['rsl', 'RSL dBm'], ['pdr', 'Delivery %'], ['rank', 'Rank'], ['hops', 'Hops']], rows: tl }}>
