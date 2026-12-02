@@ -215,7 +215,7 @@ export default function App() {
                 fontWeight: 700, 
                 letterSpacing: '0.04em' 
               }}>
-                TEAM ILLUMINATI (TEAM 12)
+                TEAM ILLUMINATI (TEAM 32)
               </span>
             </div>
             <p>Silicon Labs EFR32xG28 • Adaptive Tx Power (10 / 14 / 20 dBm) • RPL Mesh Optimization • IIIT Hyderabad</p>

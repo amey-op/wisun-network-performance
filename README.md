@@ -1,7 +1,7 @@
 # Performance Analysis of Wi-SUN Networks
 
 ### Team Details
-- Team Number: 12
+- Team Number: 32
 - Team Name: ILLUMINATI
 - Course/Module: esw
 
@@ -63,7 +63,7 @@ find the lowest TX power that still gives reliable delivery at a given distance 
 | Overview | Plain-language verdict and four health cards (signal, delivery, tries per packet, response time) |
 | Live Telemetry & Signals | Detailed live measurements, node cards, Transmit power control with reconnect tracking, connection log |
 | Campus Mesh Topology | Map with the border router, static nodes and the test route (T1–T9, LL1–LL4); starts, labels and exports a test at a point |
-| Field Analysis | Graphs of the measured data: diagnosis, path loss vs distance, delivery vs fade margin, delivery heatmap, per-point charts, the power profile, a simple AI prediction check (measured against predicted) and a static-nodes chart (powers used and what they gave) (transmit bursts and measured current) |
+| Field Analysis | Graphs of the measured data: diagnosis, path loss vs distance, signal to spare and delivery at each power (LOS and NLOS), delivery heatmap, per-point charts, the power profile (transmit bursts and measured current), a simple AI prediction check (measured against predicted) and a static-nodes chart (powers used and what they gave) |
 | Upload Control | Scheduler mode and each node's role (testing / normal / ignore) |
 | AI Optimizer | Recommends the lowest TX power for a distance, environment and delivery target, with the predicted delivery, signal and ETX for each candidate power |
 | Guide | Glossary, page guide and a guided tour |
