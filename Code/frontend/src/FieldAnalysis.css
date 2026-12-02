@@ -112,3 +112,9 @@
 .fa-ai-bar { height: 16px; border-radius: 3px; display: flex; align-items: center; justify-content: flex-end; min-width: 54px; }
 .fa-ai-bar span { font-size: 11px; color: #fff; padding-right: 6px; font-variant-numeric: tabular-nums; }
 .fa-ai-off { font-size: 13px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+
+.fa-static-notes { margin-top: 10px; font-size: 13px; color: var(--text-secondary); line-height: 1.55; }
+.fa-static-notes b { color: var(--text-primary); }
+.fa-static-notes ul { margin: 6px 0 6px 18px; padding: 0; }
+.fa-static-notes p { margin: 6px 0; }
+.fa-static-foot { color: var(--text-muted); font-size: 12px; }

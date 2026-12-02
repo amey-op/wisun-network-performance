@@ -178,6 +178,72 @@ function AiCheck({ held, maePdr, maeRsl }) {
 }
 
 
+// ---- static nodes: for every node (with its distance) a bar per TX power it ran at, showing the signal or the delivery it gave
+function StaticNodes({ places }) {
+  const [metric, setMetric] = useState('rsl');
+  const nodes = useMemo(() => {
+    const g = {};
+    places.filter((p) => p.kind === 'static' && p.rows >= 20).forEach((p) => {
+      const n = (g[p.place] = g[p.place] || { place: p.place, distance: p.distance_m, env: p.environment, by: {} });
+      n.by[p.tx] = { rsl: p.rsl, pdr: p.pdr, rows: p.rows };
+    });
+    return Object.values(g).sort((x, y) => x.distance - y.distance || x.place.localeCompare(y.place));
+  }, [places]);
+  const powers = [20, 14, 10, 5, 0].filter((tx) => nodes.some((n) => n.by[tx]));
+  const sig = metric === 'rsl';
+  const OFFSET = 100;                                              // signal bars grow with strength: −100 dBm = empty
+  const data = nodes.map((n) => {
+    const row = { label: `${n.place}|${n.distance} m · ${n.env}`, place: n.place };
+    powers.forEach((tx) => { const v = n.by[tx]?.[metric]; row[`p${tx}`] = v == null ? null : sig ? v + OFFSET : v; row[`v${tx}`] = v; row[`r${tx}`] = n.by[tx]?.rows; });
+    return row;
+  });
+  // what the LOS nodes show: signal falls with the power, delivery stays flat
+  const facts = nodes.filter((n) => n.env === 'LOS').map((n) => {
+    const t = Object.keys(n.by).map(Number).sort((x, y) => y - x);
+    if (t.length < 2) return null;
+    const hi = n.by[t[0]], lo = n.by[t[t.length - 1]];
+    return `${n.place} (${n.distance} m): at ${t[t.length - 1]} dBm the signal is ${Math.abs(lo.rsl - hi.rsl).toFixed(0)} dB ${lo.rsl < hi.rsl ? 'lower' : 'higher'} than at ${t[0]} dBm, but delivery is ${lo.pdr.toFixed(1)} % against ${hi.pdr.toFixed(1)} %`;
+  }).filter(Boolean);
+  const single = nodes.filter((n) => Object.keys(n.by).length === 1).map((n) => `${n.place} (${n.distance} m, ${n.env}) ${n.by[Object.keys(n.by)[0]].pdr.toFixed(1)} %`);
+  const Tick = ({ x, y, payload }) => {
+    const [a, b] = String(payload.value).split('|');
+    return (<g transform={`translate(${x},${y})`}><text textAnchor="middle" dy={14} fontSize={12} fontWeight={600} fill="var(--text-primary)">{a}</text><text textAnchor="middle" dy={30} fontSize={11} fill="var(--text-muted)">{b}</text></g>);
+  };
+  return (
+    <Card wide icon={Radio} title="Static nodes: the powers we used and what they gave"
+      takeaway="These nodes were left in place for days. Each group is one node, with its distance from the border router, and each bar is a TX power it ran at. Switch between the signal it gave and the delivery it gave.">
+      <div className="fa-ai-controls">
+        <div className="fa-seg">
+          <button className={sig ? 'on' : ''} onClick={() => setMetric('rsl')}>Signal (dBm)</button>
+          <button className={!sig ? 'on' : ''} onClick={() => setMetric('pdr')}>Delivery (%)</button>
+        </div>
+      </div>
+      <div className="fa-chart" style={{ height: 320 }}>
+        <ResponsiveContainer>
+          <BarChart data={data} margin={{ top: 22, right: 16, bottom: 22, left: 0 }} barGap={3}>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
+            <XAxis dataKey="label" tick={<Tick />} interval={0} tickLine={false} height={52} stroke="var(--text-muted)" />
+            <YAxis domain={sig ? [0, 80] : [0, 100]} ticks={sig ? [0, 20, 40, 60, 80] : [0, 25, 50, 75, 100]} tickFormatter={(v) => (sig ? `${v - OFFSET} dBm` : `${v} %`)} {...axis} />
+            <Tooltip cursor={{ fill: 'var(--bg-surface-hover)' }} content={<Tip rows={(p) => [['Node', p.label.split('|').join(' · ')], ...powers.filter((tx) => p[`v${tx}`] != null).map((tx) => [`${tx} dBm`, `${p[`v${tx}`].toFixed(1)}${sig ? ' dBm' : ' %'} (${p[`r${tx}`].toLocaleString()} readings)`])]} />} />
+            <Legend verticalAlign="top" height={28} iconSize={12} wrapperStyle={{ fontSize: 12 }} />
+            {powers.map((tx) => (
+              <Bar key={tx} dataKey={`p${tx}`} name={`${tx} dBm`} fill={POWER_SHADE[tx]} radius={[3, 3, 0, 0]} maxBarSize={34} isAnimationActive={false}>
+                <LabelList dataKey={`v${tx}`} position="top" fill="var(--text-secondary)" fontSize={10} formatter={(v) => (v == null ? '' : sig ? v.toFixed(0) : v.toFixed(1))} />
+              </Bar>
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="fa-static-notes">
+        <b>Why these nodes are LOS:</b> when the power is lowered the signal falls, but delivery stays flat, so the link has signal to spare.
+        <ul>{facts.map((f) => <li key={f}>{f}.</li>)}</ul>
+        {single.length > 0 && <p>Only run at one power, so they cannot be compared across powers: {single.join(', ')}.</p>}
+        <p className="fa-static-foot">8063's signal also jumped about 20 dB on 29 Nov evening with the power unchanged (the node or its surroundings changed), and its first "14 dBm" period was set before the node rebooted, so it reads like 20 dBm.</p>
+      </div>
+    </Card>
+  );
+}
+
 function Stat({ label, value, sub }) {
   return (<div className="fa-stat"><div className="fa-stat-label">{label}</div><div className="fa-stat-value">{value}</div><div className="fa-stat-sub">{sub}</div></div>);
 }
@@ -304,7 +370,6 @@ function PointCarousel({ tests, byPlace }) {
 export default function FieldAnalysis() {
   const [a, setA] = useState(null);
   const [err, setErr] = useState(null);
-  const [node, setNode] = useState('8063');
 
   useEffect(() => {
     let stop = false;
@@ -345,7 +410,6 @@ export default function FieldAnalysis() {
   );
 
   const diag = a.diagnosis;
-  const tl = (a.timelines[node] || []).map((r) => ({ ...r, label: r.t.slice(5, 13).replace('T', ' ') }));
 
   return (
     <div className="fa-root">
@@ -431,30 +495,7 @@ export default function FieldAnalysis() {
 
         <AiCheck held={d.held} maePdr={d.maePdr} maeRsl={d.maeRsl} />
 
-        <Card wide icon={Clock} title="Static nodes over time" takeaway="Hourly averages. 8063: the signal fell about 9 dB when the power really dropped to 10 dBm (applied with a reboot), but did not move at the earlier '14 dBm' command, and its jump on 29 Nov evening happened at a constant 20 dBm, so it was a physical change, not the power. Also see 6a4b's week at 0 dBm and 695a's route-cost (rank) jump on 1 Dec while its signal stayed the same."
-          table={{ cols: [['t', 'Hour'], ['tx', 'TX dBm'], ['rsl', 'RSL dBm'], ['pdr', 'Delivery %'], ['rank', 'Rank'], ['hops', 'Hops']], rows: tl }}>
-          <div className="fa-node-pick">
-            {Object.keys(a.timelines).map((n) => (
-              <button key={n} className={`fa-tbtn ${node === n ? 'on' : ''}`} onClick={() => setNode(n)}>{n}</button>
-            ))}
-          </div>
-          {[['rsl', 'Signal RSL (dBm)', C.LOS], ['tx', 'TX power (dBm)', C.third], ['rank', 'RPL rank (route cost)', C.NLOS]].map(([k, label, col]) => (
-            <div key={k} className="fa-tl">
-              <div className="fa-tl-label">{label}</div>
-              <div style={{ height: k === 'rsl' ? 150 : 90 }}>
-                <ResponsiveContainer>
-                  <LineChart data={tl} syncId="static" margin={{ top: 4, right: 16, bottom: 0, left: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
-                    <XAxis dataKey="label" {...axis} fontSize={10} minTickGap={40} hide={k !== 'rank'} />
-                    <YAxis {...axis} fontSize={10} domain={['auto', 'auto']} width={44} />
-                    <Tooltip content={<Tip rows={(p) => [['Hour', p.label], ['TX', `${p.tx} dBm`], ['RSL', `${p.rsl} dBm`], ['Delivery', `${p.pdr}%`], ['Rank', p.rank], ['Hops', p.hops]]} />} />
-                    <Line dataKey={k} stroke={col} strokeWidth={2} dot={false} activeDot={{ r: 5, strokeWidth: 2, stroke: 'var(--bg-surface)', fill: col }} type={k === 'tx' ? 'stepAfter' : 'monotone'} connectNulls={false} />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          ))}
-        </Card>
+        <StaticNodes places={a.places} />
       </div>
     </div>
   );
