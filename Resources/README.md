@@ -3,6 +3,14 @@
 ## Datasets
 All collected data is in [`datasets/`](datasets/) (see its README).
 
+## Analysis and diagrams
+
+| Folder | Content |
+|---|---|
+| [`power_analysis/`](power_analysis/) | Power profile against TX power: measured transmit current, energy per packet, energy saved per place |
+| [`analysis/`](analysis/) | Parameters and good/bad ranges used in the analysis |
+| [`diagrams/`](diagrams/) | Border router and mesh architecture diagram and the script that draws it |
+
 ## References
 
 | Source | Author / organisation | Link | How it was used |

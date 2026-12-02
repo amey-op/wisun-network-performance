@@ -4,12 +4,12 @@
 > folders and in `all_runs.csv` the names used on the day remain: `T7` = **T6** (20.1 m), `T8` = **T7** (30.6 m),
 > `T9` = **T8** (46.2 m), `T10` = **T9** (60.5 m). `training_dataset.csv` uses the new names.
 
-Everything collected from the Wi-SUN network on the IIIT Hyderabad campus, 19 Nov → 1 Dec 2026 (12:09). Times are IST
+Everything collected from the Wi-SUN network on the IIIT Hyderabad campus, 19 Nov → 1 Dec 2026 (23:25). Times are IST
 unless a file says UTC (ThingSpeak `created_at` is UTC).
 
 | Path | What it is |
 |---|---|
-| `archive/pi/real_telemetry.csv` | **The complete record.** Every 10 s sample of every node logged by the Raspberry Pi border router (103k rows, 19 Nov → 1 Dec 12:09) |
+| `archive/pi/real_telemetry.csv` | **The complete record.** Every 10 s sample of every node logged by the Raspberry Pi border router (109k rows, 19 Nov → 1 Dec 23:25) |
 | `archive/pi/sensor_readings.csv` | Temperature / humidity from the Si7021 on node 4113 (22–29 Nov); the 66da rows are not real readings |
 | `archive/thingspeak_link.csv`, `thingspeak_health.csv`, `thingspeak_br.csv` | Raw ThingSpeak channels (link quality, node health incl. cumulative failed frames and uptime, border router) as archived by the laptop |
 | `test_runs/ORGANISED/<point>/` | One folder per test point (`T1 … T10`, `LL1 … LL4`, `T9_60.5m_1Dec`): link data `<point>_<P>dBm.csv` and power capture `<point>_<P>dBm_power.csv` per TX power; `COVERAGE.md` shows what exists |
@@ -36,7 +36,7 @@ The AI training set built from these files is `Code/backend/training_dataset.csv
 
 | Node | Role | Place |
 |---|---|---|
-| 66da | Test node | T1–T8 (see `all_runs.csv`) |
+| 66da | Test node | T1–T8, the new T9 (60.5 m) and LL1–LL4 (see `all_runs.csv`) |
 | 4113 | T9 test (old T10, 20 Nov), then static | 60.5 m LOS → 85.0 m LOS |
 | 86d0 | T9 test (old T10, 20 Nov), then static | 65.0 m NLOS (later 695a's spot), retired 29 Nov |
 | 6a4b | Static | 28.0 m LOS |

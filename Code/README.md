@@ -1,6 +1,6 @@
 # Code
 
-Setup and run instructions: [`setup.md`](setup.md).
+Installation and run instructions: [`../INSTALL.md`](../INSTALL.md). Overview of the whole project: [`../README.md`](../README.md).
 
 ```
 Code/
@@ -24,17 +24,21 @@ Code/
 │   ├── run_dashboard.py           One-command launcher (any OS) for the laptop dashboard
 │   ├── start.sh                   Dashboard + collector on the machine that has the border router
 │   ├── start_remote.sh            Dashboard fed from ThingSpeak (border router elsewhere)
-│   ├── training_dataset.csv       AI training data (102,503 rows), built from Resources/datasets
+│   ├── training_dataset.csv       AI training data (109,360 rows), built from Resources/datasets
 │   ├── real_telemetry.csv         Older samples logged by the laptop dashboard (also used for training)
 │   ├── experiment_results.csv     Simulated starter dataset
-│   ├── map_nodes.json             Campus map: border router, static nodes, test points T1–T9 with LOS/NLOS
+│   ├── map_nodes.json             Campus map: border router, static nodes, test points T1–T9 and LL1–LL4 with LOS/NLOS
 │   ├── thingspeak.env.example     Template for ThingSpeak channel IDs and keys
 │   └── static/index.html          Minimal fallback page (/live) that needs no frontend build
 ├── frontend/                      React + Vite dashboard (src/, public/); FieldAnalysis.jsx = graphs of the measured data
 ├── pi/                            Raspberry Pi deployment
 │   ├── bin/wisun                  Status / logs / restart helper (`wisun help`)
+│   ├── bin/wisun_roles.py         Upload scheduler commands: roles, mode, on/off (called by `wisun`)
 │   ├── bin/set_tx_power.py        Set a node's TX power directly from the Pi
-│   └── deploy/                    systemd units for backend + collector, overrides for cpcd and wsbrd
+│   ├── config/                    wsbrd.conf and cpcd.conf as used on the Pi
+│   ├── deploy/                    systemd units for backend + collector, overrides for cpcd and wsbrd, cheatsheet
+│   ├── scheduler/                 Upload scheduler: C queues (c/), Python worker, tests, replay tool (own README)
+│   └── commands.txt               Commands used while bringing up the border router
 └── serial_bridge.py               Optional: forwards serial-port lines to the API
 ```
 
@@ -44,9 +48,12 @@ Code/
    ping RTT, TX power and the sensor (if present). It posts the sample to `api.py`, which appends it to
    `real_telemetry.csv`, and hands it to `thingspeak_push.py`.
 2. `thingspeak_pull.py` (laptop) reads the ThingSpeak channels and replays the samples into the laptop's `api.py`.
-3. Changing TX power in the dashboard writes a command to the ThingSpeak *Commands* channel; `tx_relay.py` on the Pi
+3. The upload scheduler (when switched on with `wisun sched on`) replaces the plain uploader: it gives each node a share of
+   the 20 s ThingSpeak slots according to its role (testing / normal / ignore) and the mode (mixed / testing-only).
+   The Upload Control page and `wisun roles` change it. Everything is still stored on the Pi.
+4. Changing TX power in the dashboard writes a command to the ThingSpeak *Commands* channel; `tx_relay.py` on the Pi
    picks it up, sets `tx_power_ddbm` on the node over CoAP, saves it and reboots the node so the new power applies.
-4. The campus map gives every test point and static node a distance (border-router pin to point) and LOS/NLOS. When a
+5. The campus map gives every test point and static node a distance (border-router pin to point) and LOS/NLOS. When a
    test starts at a point, the node's samples are labelled with that distance and become training data.
 
 ## AI model
@@ -61,7 +68,7 @@ Code/
      that place did at its measured powers. Across powers, success can only rise and ETX only fall.
   4. Hops, latency and parent changes: gradient boosting on (log distance, TX power, LOS/NLOS).
 - `predict_optimal_tx_power()` tries 10, 14 and 20 dBm and returns the lowest that meets the target success rate;
-  each candidate says whether it was measured or estimated. The API limits the distance to 5–85 m. The older random
+  each candidate says whether it was measured or estimated. The API limits the distance to 5–96 m (the range measured). The older random
   forests (with the simulated `experiment_results.csv`) are kept only as a fallback.
 - `field_analysis.py` computes the Field Analysis page: diagnosis (RSL drop vs delivery drop when lowering the
   power), path loss vs distance, delivery vs fade margin, MAC-success heatmap, per-point charts, energy vs
@@ -69,7 +76,7 @@ Code/
 
 ### Training dataset (`build_training_dataset.py`)
 
-Takes every row of the Pi's 10 s log and labels it with the node's place (map distance + LOS/NLOS):
+Takes every row of the Pi's 10 s log (109,360 rows, 19 Nov → 1 Dec) and labels it with the node's place (map distance + LOS/NLOS):
 static nodes by their deployment period, the test node by its time at each test point (`all_runs.csv`;
 old point names T7–T10 are translated to T6–T9).
 
@@ -78,4 +85,10 @@ old point names T7–T10 are translated to T6–T9).
   it still mostly reflects the previous powers. The script rebuilds it per interval (last 2 min, same power, same
   boot) from the cumulative failed-frame counter and uptime stored on ThingSpeak. The original value is kept in
   `pdr_cumulative_percent`, and `pdr_method` records how each row was computed.
+- Documented problems in the raw log are fixed without dropping rows (the `fix_note` column says what changed): stale
+  RSL values are blanked (the border router's cached −85 dBm for a 2-hop node, 20 Nov T10 run; three rows of the 30 Nov T8 run at
+  14 dBm), a collector bug that wrote 3 hops for a 2-hop node is corrected, and a missing TX power inside a test window is filled
+  from its neighbours.
 - Rows without a known place (node being moved) are kept with distance 0 and not used for training.
+- Run names from before 1 Dec use the old point names (T7–T10 → T6–T9); the 1 Dec runs (T9 at 60.5 m, LL1–LL4) use the new ones.
+  A run with no rows (an accidentally started test) is ignored.

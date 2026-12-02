@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wi-SUN Pi Cheat Sheet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one narrow column of numbered check cards, a dark terminal strip per command, a symptom/fix grid at the end. */
+:root {
+  --bg: #f3f5f2;
+  --panel: #ffffff;
+  --ink: #16201c;
+  --muted: #5b6a63;
+  --line: #d9e0db;
+  --accent: #0b6e5f;
+  --good: #1a7f4b;
+  --warn: #a15c00;
+  --bad: #b3261e;
+  --term: #0f1d18;
+  --term-ink: #d6efe3;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0c1311; --panel: #131c19; --ink: #e3ede8; --muted: #93a69d; --line: #26352f;
+    --accent: #4fd1b5; --good: #5fd08e; --warn: #f0b24a; --bad: #ff7b72; --term: #08100d; --term-ink: #d6efe3;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0c1311; --panel: #131c19; --ink: #e3ede8; --muted: #93a69d; --line: #26352f;
+  --accent: #4fd1b5; --good: #5fd08e; --warn: #f0b24a; --bad: #ff7b72; --term: #08100d; --term-ink: #d6efe3;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); line-height: 1.5; font-size: 16px; }
+.wrap { max-width: 860px; margin: 0 auto; padding: 24px 16px 80px; }
+h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-size: 20px; margin: 40px 0 4px; text-wrap: balance; }
+h3 { font-size: 16px; margin: 0 0 6px; }
+p { margin: 0 0 10px; max-width: 68ch; }
+.sub { color: var(--muted); margin-bottom: 18px; }
+.sec-note { color: var(--muted); margin-bottom: 14px; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; position: sticky; top: 0; background: var(--bg); padding: 10px 0; z-index: 5; border-bottom: 1px solid var(--line); }
+nav a { font-size: 14px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); text-decoration: none; background: var(--panel); }
+nav a:hover, nav a:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+.names { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 14px 0 6px; }
+.names div { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+.names b { display: block; font-family: var(--font-mono); font-size: 14px; color: var(--accent); font-weight: 500; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 14px 6px; margin: 12px 0; }
+.card.hero { border-color: var(--accent); border-width: 2px; }
+.card h3 { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pill { font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.pill.sudo { color: var(--warn); border-color: var(--warn); }
+.pill.live { color: var(--accent); border-color: var(--accent); }
+.cmd { position: relative; margin: 0 0 10px; }
+.cmd pre { margin: 0; background: var(--term); color: var(--term-ink); font-family: var(--font-mono); font-size: 13.5px; line-height: 1.5; padding: 11px 76px 11px 12px; border-radius: 7px; overflow-x: auto; white-space: pre; }
+.cmd button { position: absolute; top: 7px; right: 7px; font: 500 12px var(--font-body); background: transparent; color: var(--term-ink); border: 1px solid #3d5a4f; border-radius: 5px; padding: 3px 9px; cursor: pointer; }
+.cmd button:hover { background: #1c3329; }
+.cmd button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cmd button.ok { color: #7ff0b0; border-color: #7ff0b0; }
+.expect { font-size: 14px; color: var(--muted); margin: -2px 0 12px; }
+.expect b { color: var(--good); font-weight: 600; }
+.expect .bad { color: var(--bad); font-weight: 600; }
+.fixes { display: grid; gap: 12px; }
+.fix { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--bad); border-radius: 8px; padding: 12px 14px 4px; }
+.fix h3 { color: var(--ink); }
+.fix .why { color: var(--muted); font-size: 14px; margin-bottom: 8px; }
+.steps { margin: 0 0 8px; padding-left: 20px; font-size: 15px; }
+.steps li { margin-bottom: 4px; }
+code.i { font-family: var(--font-mono); font-size: 13px; background: color-mix(in srgb, var(--accent) 12%, transparent); padding: 1px 5px; border-radius: 4px; }
+.healthy { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 12px 0; }
+.healthy div { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--good); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+.healthy b { display: block; margin-bottom: 2px; }
+footer { margin-top: 48px; color: var(--muted); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Wi-SUN Pi Cheat Sheet</h1>
+  <p class="sub">Commands to run in a terminal on the Raspberry Pi (user <code class="i">esw-wisun</code>) to check that the border router, the data collector and the ThingSpeak upload are all working, and what to do when one is not. Click Copy, paste into the Pi's terminal, press Enter.</p>
+
+  <div class="names" aria-label="Service names">
+    <div><b>cpcd</b>talks to the radio board (RCP) over USB</div>
+    <div><b>wisun-borderrouter</b>the Wi-SUN border router (wsbrd)</div>
+    <div><b>wisun-backend</b>the dashboard API on port 8000</div>
+    <div><b>wisun-collector</b>polls the node, uploads to ThingSpeak</div>
+  </div>
+
+  <nav aria-label="Sections">
+    <a href="#start">Start here</a>
+    <a href="#radio">cpcd and wsbrd</a>
+    <a href="#collector">Collector and uploads</a>
+    <a href="#data">Data</a>
+    <a href="#system">Pi health</a>
+    <a href="#fixes">If something fails</a>
+    <a href="#laptop">Laptop</a>
+  </nav>
+
+  <h2 id="start">Start here</h2>
+  <p class="sec-note">Run the first one any time you log in. If it shows four <b>active</b> lines, the setup is up.</p>
+
+  <div class="card hero">
+    <h3>Is everything running? <span class="pill">no sudo</span></h3>
+    <div class="cmd"><pre>systemctl is-active cpcd wisun-borderrouter wisun-backend wisun-collector</pre><button type="button">Copy</button></div>
+    <p class="expect">Healthy: <b>active</b> four times, in that order. <span class="bad">failed</span>, <span class="bad">inactive</span> or <span class="bad">activating</span> on a line means that service (same order as above) needs a look, see "If something fails".</p>
+  </div>
+
+  <div class="card">
+    <h3>Will it come back after a power cut? <span class="pill">no sudo</span></h3>
+    <div class="cmd"><pre>systemctl is-enabled cpcd wisun-borderrouter wisun-backend wisun-collector</pre><button type="button">Copy</button></div>
+    <p class="expect">Healthy: <b>enabled</b> four times.</p>
+  </div>
+
+  <div class="card">
+    <h3>Everything in one go <span class="pill">no sudo</span></h3>
+    <div class="cmd"><pre>echo "== services"; systemctl is-active cpcd wisun-borderrouter wisun-backend wisun-collector; echo "== radio USB"; ls /dev/ttyACM*; echo "== ThingSpeak reachable"; curl -s -o /dev/null -m 8 -w "HTTP %{http_code}\n" https://api.thingspeak.com; echo "== rows waiting to upload"; wc -l ~/backend/ts_spool_*.jsonl 2>/dev/null; echo "== last node sample"; tail -n 1 ~/backend/real_telemetry.csv; echo "== uptime"; uptime -p</pre><button type="button">Copy</button></div>
+    <p class="expect">Healthy: four <b>active</b>, <code class="i">/dev/ttyACM0</code> listed, <b>HTTP 200</b> (or another number, anything but 000), small row counts that do not keep growing, and a last sample from the last minute or so.</p>
+  </div>
+
+  <div class="healthy" aria-label="What healthy looks like">
+    <div><b>cpcd log</b>"Daemon startup was successful" and "Connected to Secondary".</div>
+    <div><b>wisun-borderrouter log</b>Lines with <code class="i">rx-15.4 data</code> and <code class="i">tx-15.4 data</code> from your node (address ending <code class="i">86d0</code>).</div>
+    <div><b>ThingSpeak</b>A new entry on each channel about every minute.</div>
+  </div>
+
+  <h2 id="radio">cpcd and wsbrd</h2>
+  <p class="sec-note">The radio chain. cpcd must be running before wsbrd can start.</p>
+
+  <div class="card">
+    <h3>Status of each <span class="pill">no sudo</span></h3>
+    <div class="cmd"><pre>systemctl status cpcd --no-pager</pre><button type="button">Copy</button></div>
+    <div class="cmd"><pre>systemctl status wisun-borderrouter --no-pager</pre><button type="button">Copy</button></div>
+    <p class="expect">Look for <b>active (running)</b> and the time it has been up. A very short uptime that keeps resetting means it is restarting in a loop.</p>
+  </div>
+
+  <div class="card">
+    <h3>Recent log since boot <span class="pill">no sudo</span></h3>
+    <div class="cmd"><pre>journalctl -u cpcd -b -n 20 --no-pager</pre><button type="button">Copy</button></div>
+    <div class="cmd"><pre>journalctl -u wisun-borderrouter -b -n 20 --no-pager</pre><button type="button">Copy</button></div>
+  </div>
+
+  <div class="card">
+    <h3>Watch the radio traffic live <span class="pill live">live, Ctrl+C to stop</span></h3>
+    <div class="cmd"><pre>journalctl -u wisun-borderrouter -f</pre><button type="button">Copy</button></div>
+    <p class="expect">Each <code class="i">rx-15.4</code> line is a packet heard from a node, with its signal level in brackets, for example (-31dBm). <code class="i">tx-15.4</code> is the border router sending.</p>
+    <div class="cmd"><pre>journalctl -u cpcd -f</pre><button type="button">Copy</button></div>
+  </div>
+
+  <div class="card">
+    <h3>Which nodes have joined the network? <span class="pill">no sudo</span></h3>
+    <div class="cmd"><pre>wsbrd_cli status</pre><button type="button">Copy</button></div>
+    <p class="expect">Prints the network settings and a tree of node addresses under the border router. It also lists old nodes the border router still remembers.</p>
+  </div>
+
+  <div class="card">
+    <h3>Is the radio board plugged in? <span class="pill">no sudo</span></h3>
+    <div class="cmd"><pre>ls /dev/ttyACM*</pre><button type="button">Copy</button></div>
+    <p class="expect">Healthy: <b>/dev/ttyACM0</b>. "No such file" means the Pi cannot see the RCP: check the USB cable.</p>
+    <div class="cmd"><pre>lsusb | grep -i -E "silicon|segger|j-link"</pre><button type="button">Copy</button></div>
+  </div>
+
+  <h2 id="collector">Collector and ThingSpeak uploads</h2>
+  <p class="sec-note">The collector polls the node every 10 seconds, saves the data, and sends it to ThingSpeak about once a minute.</p>
+
+  <div class="card">
+    <h3>Collector and backend status <span class="pill">no sudo</span></h3>
+    <div class="cmd"><pre>systemctl status wisun-collector wisun-backend --no-pager</pre><button type="button">Copy</button></div>
+  </div>
+
+  <div class="card">
+    <h3>Collector live log <span class="pill live">live, Ctrl+C to stop</span></h3>
+    <div class="cmd"><pre>journalctl -u wisun-collector -f</pre><button type="button">Copy</button></div>
+    <p class="expect">Shows events such as a node joining or going quiet, and the upload messages. Silence is normal between events.</p>
+  </div>
+
+  <div class="card">
+    <h3>Only the ThingSpeak upload lines <span class="pill live">live, Ctrl+C to stop</span></h3>
+    <div class="cmd"><pre>journalctl -u wisun-collector -f | grep -i thingspeak</pre><button type="button">Copy</button></div>
+    <p class="expect">Lines starting with <code class="i">thingspeak[link]</code>, <code class="i">[health]</code> or <code class="i">[br]</code> are the three channels. <span class="bad">offline, readings queued</span> means the Pi has no internet; the data is kept and sent when it is back.</p>
+  </div>
+
+  <div class="card">
+    <h3>Rows waiting to be uploaded <span class="pill live">refreshes every 10 s</span></h3>
+    <div class="cmd"><pre>watch -n 10 'wc -l ~/backend/ts_spool_*.jsonl'</pre><button type="button">Copy</button></div>
+    <p class="expect">Healthy: small numbers that fall back to near zero after each upload. Numbers that only grow mean uploads are not getting through. Ctrl+C to stop.</p>
+  </div>
+
+  <div class="card">
+    <h3>What the backend sees right now <span class="pill">no sudo</span></h3>
+    <div class="cmd"><pre>curl -s http://127.0.0.1:8000/api/network | head -c 600</pre><button type="button">Copy</button></div>
+    <p class="expect">Healthy: JSON that names the border router and your node. "Connection refused" means the backend is not running.</p>
+  </div>
+
+  <h2 id="data">Data on the Pi</h2>
+  <p class="sec-note">The Pi keeps its own copy of every sample, even with no internet.</p>
+
+  <div class="card">
+    <h3>Last samples logged <span class="pill">no sudo</span></h3>
+    <div class="cmd"><pre>tail -n 3 ~/backend/real_telemetry.csv</pre><button type="button">Copy</button></div>
+    <div class="cmd"><pre>tail -n 3 ~/backend/sensor_readings.csv</pre><button type="button">Copy</button></div>
+    <p class="expect">The first has link quality per sample, the second has temperature and humidity. The timestamp at the start of each row should be recent. Note: on the Pi the distance label in these files is not set. The laptop's copy carries the labels.</p>
+  </div>
+
+  <div class="card">
+    <h3>How many rows are logged <span class="pill">no sudo</span></h3>
+    <div class="cmd"><pre>wc -l ~/backend/real_telemetry.csv ~/backend/sensor_readings.csv</pre><button type="button">Copy</button></div>
+  </div>
+
+  <h2 id="system">Pi health</h2>
+  <p class="sec-note">Power, network and clock. These matter most when the Pi is somewhere you cannot reach.</p>
+
+  <div class="card">
+    <h3>Power problems <span class="pill">no sudo</span></h3>
+    <div class="cmd"><pre>vcgencmd get_throttled; vcgencmd measure_temp</pre><button type="button">Copy</button></div>
+    <p class="expect">Healthy: <b>throttled=0x0</b>. Any other value means under-voltage or heat has happened since boot, so check the power supply and cable.</p>
+  </div>
+
+  <div class="card">
+    <h3>Network and internet <span class="pill">no sudo</span></h3>
+    <div class="cmd"><pre>ip -br addr</pre><button type="button">Copy</button></div>
+    <div class="cmd"><pre>ping -c 3 8.8.8.8</pre><button type="button">Copy</button></div>
+    <div class="cmd"><pre>curl -s -o /dev/null -m 8 -w "ThingSpeak: HTTP %{http_code}\n" https://api.thingspeak.com</pre><button type="button">Copy</button></div>
+    <p class="expect">First command: the Pi's Wi-Fi or ethernet address. Second: replies mean internet works. Third: <b>any number except 000</b> means ThingSpeak can be reached; <span class="bad">000</span> means it cannot (no internet, a login page, or a blocked network).</p>
+    <div class="cmd"><pre>nmcli -t -f ACTIVE,SSID dev wifi | grep '^yes'</pre><button type="button">Copy</button></div>
+  </div>
+
+  <div class="card">
+    <h3>Is the clock right? <span class="pill">no sudo</span></h3>
+    <div class="cmd"><pre>timedatectl | grep -i -E "local time|synchronized"</pre><button type="button">Copy</button></div>
+    <p class="expect">Healthy: <b>System clock synchronized: yes</b>. A wrong clock puts wrong times on every ThingSpeak entry.</p>
+  </div>
+
+  <div class="card">
+    <h3>Disk, memory, uptime <span class="pill">no sudo</span></h3>
+    <div class="cmd"><pre>df -h / ; free -h ; uptime -p</pre><button type="button">Copy</button></div>
+  </div>
+
+  <div class="card">
+    <h3>Remote access (Raspberry Pi Connect) <span class="pill">no sudo</span></h3>
+    <div class="cmd"><pre>rpi-connect status</pre><button type="button">Copy</button></div>
+    <p class="expect">Healthy: signed in and connected. The Pi appears as <b>esw-2026</b> at connect.raspberrypi.com.</p>
+  </div>
+
+  <h2 id="fixes">If something fails</h2>
+  <p class="sec-note">Find the symptom, run the steps in order, then re-run the "Is everything running?" check.</p>
+
+  <div class="fixes">
+
+    <div class="fix">
+      <h3>A service shows failed or inactive</h3>
+      <p class="why">Order matters: radio first, then the border router, then the rest.</p>
+      <div class="cmd"><pre>sudo systemctl reset-failed</pre><button type="button">Copy</button></div>
+      <div class="cmd"><pre>sudo systemctl restart cpcd</pre><button type="button">Copy</button></div>
+      <div class="cmd"><pre>sleep 8; sudo systemctl restart wisun-borderrouter</pre><button type="button">Copy</button></div>
+      <div class="cmd"><pre>sleep 8; sudo systemctl restart wisun-backend wisun-collector</pre><button type="button">Copy</button></div>
+      <p class="why">Still failing? See why:</p>
+      <div class="cmd"><pre>journalctl -u wisun-borderrouter -b -n 40 --no-pager</pre><button type="button">Copy</button></div>
+    </div>
+
+    <div class="fix">
+      <h3>cpcd fails and /dev/ttyACM0 is missing</h3>
+      <p class="why">The Pi cannot see the radio board.</p>
+      <ol class="steps">
+        <li>Check the USB cable to the Explorer Kit (the border router board). Re-plug it.</li>
+        <li>Look for the board, and for a new number:</li>
+      </ol>
+      <div class="cmd"><pre>ls /dev/ttyACM* ; dmesg | tail -n 15</pre><button type="button">Copy</button></div>
+      <ol class="steps" start="3">
+        <li>If it appears as a different number (for example ttyACM1), edit the line <code class="i">uart_device_file:</code> to match:</li>
+      </ol>
+      <div class="cmd"><pre>sudo nano /usr/local/etc/cpcd.conf</pre><button type="button">Copy</button></div>
+      <ol class="steps" start="4">
+        <li>Then restart the chain:</li>
+      </ol>
+      <div class="cmd"><pre>sudo systemctl restart cpcd wisun-borderrouter</pre><button type="button">Copy</button></div>
+      <p class="why">If the board is unplugged at boot, both services retry on their own every few seconds and recover after you plug it in.</p>
+    </div>
+
+    <div class="fix">
+      <h3>cpcd is fine but the border router will not start</h3>
+      <p class="why">The first start after a boot can fail because cpcd was not ready yet. It normally fixes itself on the retry.</p>
+      <div class="cmd"><pre>sudo systemctl restart cpcd; sleep 8; sudo systemctl restart wisun-borderrouter</pre><button type="button">Copy</button></div>
+      <div class="cmd"><pre>journalctl -u wisun-borderrouter -n 40 --no-pager</pre><button type="button">Copy</button></div>
+    </div>
+
+    <div class="fix">
+      <h3>Border router is up but the node never appears</h3>
+      <ol class="steps">
+        <li>Check the node has power and is within range.</li>
+        <li>Power-cycle the node, then wait up to 5 minutes. Joining a Wi-SUN network is slow.</li>
+        <li>Watch for it live. The node's packets start appearing as <code class="i">rx-15.4</code> lines:</li>
+      </ol>
+      <div class="cmd"><pre>journalctl -u wisun-borderrouter -f</pre><button type="button">Copy</button></div>
+      <div class="cmd"><pre>wsbrd_cli status</pre><button type="button">Copy</button></div>
+    </div>
+
+    <div class="fix">
+      <h3>ThingSpeak has stopped getting entries</h3>
+      <ol class="steps">
+        <li>Check the services are all active (first command at the top).</li>
+        <li>Check internet and ThingSpeak:</li>
+      </ol>
+      <div class="cmd"><pre>curl -s -o /dev/null -m 8 -w "ThingSpeak: HTTP %{http_code}\n" https://api.thingspeak.com</pre><button type="button">Copy</button></div>
+      <ol class="steps" start="3">
+        <li>Check whether data is waiting. Growing counts mean there is no internet and the data is safe on the Pi:</li>
+      </ol>
+      <div class="cmd"><pre>wc -l ~/backend/ts_spool_*.jsonl</pre><button type="button">Copy</button></div>
+      <ol class="steps" start="4">
+        <li>Check the settings file is still there (this does not print the keys):</li>
+      </ol>
+      <div class="cmd"><pre>ls -l ~/backend/thingspeak.env</pre><button type="button">Copy</button></div>
+      <ol class="steps" start="5">
+        <li>If all of that is fine, restart the collector and read its log:</li>
+      </ol>
+      <div class="cmd"><pre>sudo systemctl restart wisun-collector; sleep 20; journalctl -u wisun-collector -n 30 --no-pager</pre><button type="button">Copy</button></div>
+    </div>
+
+    <div class="fix">
+      <h3>Backend says "connection refused" on port 8000</h3>
+      <div class="cmd"><pre>sudo systemctl restart wisun-backend wisun-collector</pre><button type="button">Copy</button></div>
+      <div class="cmd"><pre>journalctl -u wisun-backend -n 30 --no-pager</pre><button type="button">Copy</button></div>
+    </div>
+
+    <div class="fix">
+      <h3>Cannot reach the Pi at all</h3>
+      <ol class="steps">
+        <li>Check the Pi has power (its green light) and the network it should be on is up.</li>
+        <li>From your laptop, try the Pi's address (the hotspot one was 172.20.10.13): <code class="i">ping 172.20.10.13</code></li>
+        <li>Try Raspberry Pi Connect from any browser: connect.raspberrypi.com, sign in, open <b>esw-2026</b>.</li>
+        <li>If ThingSpeak still gets entries, the Pi is working and only your access is the problem.</li>
+      </ol>
+    </div>
+
+    <div class="fix">
+      <h3>Nothing else worked: reboot</h3>
+      <p class="why">This was tested. Everything started again by itself, and node data was back in about a minute.</p>
+      <div class="cmd"><pre>sudo reboot</pre><button type="button">Copy</button></div>
+      <p class="why">Wait about 3 minutes, then run the first command again.</p>
+    </div>
+
+    <div class="fix">
+      <h3>Undo a code update on the Pi</h3>
+      <p class="why">Only works if you made a backup copy called backend.bak before updating (cp -r ~/backend ~/backend.bak).</p>
+      <div class="cmd"><pre>rm -rf ~/backend &amp;&amp; mv ~/backend.bak ~/backend &amp;&amp; sudo systemctl restart wisun-backend wisun-collector</pre><button type="button">Copy</button></div>
+    </div>
+
+  </div>
+
+  <h2 id="laptop">On the laptop</h2>
+  <p class="sec-note">The dashboard reads the Pi's data from ThingSpeak, so it only needs internet. It does not need to reach the Pi.</p>
+
+  <div class="card">
+    <h3>Start the dashboard</h3>
+    <div class="cmd"><pre>cd "/home/amey-patel/Desktop/ESW PROJECT/backend" &amp;&amp; ./start_remote.sh</pre><button type="button">Copy</button></div>
+    <p class="expect">Then open <b>http://localhost:8000/</b>. Ctrl+C stops it. Keep it running during tests, because it writes the labelled CSV.</p>
+  </div>
+
+  <div class="card">
+    <h3>Is the dashboard running and seeing the node?</h3>
+    <div class="cmd"><pre>curl -s http://127.0.0.1:8000/api/network | head -c 400</pre><button type="button">Copy</button></div>
+    <p class="expect">Healthy: JSON with the border router and your node marked alive. "Connection refused" means the dashboard is not running.</p>
+  </div>
+
+  <footer>Service names, paths and the Pi address come from this project's setup. Commands marked "no sudo" only read; the ones marked with sudo in the fix cards change things.</footer>
+</div>
+
+<script>
+document.querySelectorAll('.cmd').forEach(function (box) {
+  var btn = box.querySelector('button');
+  var pre = box.querySelector('pre');
+  btn.addEventListener('click', function () {
+    var text = pre.textContent;
+    function done(ok) {
+      btn.textContent = ok ? 'Copied' : 'Select + copy';
+      if (ok) btn.classList.add('ok');
+      setTimeout(function () { btn.textContent = 'Copy'; btn.classList.remove('ok'); }, 1500);
+    }
+    function fallback() {
+      try {
+        var r = document.createRange(); r.selectNodeContents(pre);
+        var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+        done(document.execCommand('copy'));
+      } catch (e) { done(false); }
+    }
+    try {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+    } catch (e) { fallback(); }
+  });
+});
+</script>
+</body>
+</html>

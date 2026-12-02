@@ -1,0 +1,9 @@
+sudo cpcd --conf /usr/local/etc/cpcd.conf
+sudo wsbrd -F /etc/wsbrd.conf
+cd "/home/amey-patel/Desktop/ESW PROJECT/backend"
+./start.sh
+sudo wsbrd_cli status
+ping -6 fd12:3456::3a39:8fff:fe99:86d0
+ls /dev/ttyACM*
+sudo nano /usr/local/etc/cpcd.conf
+grep uart_device_file /usr/local/etc/cpcd.conf
