@@ -63,7 +63,7 @@ find the lowest TX power that still gives reliable delivery at a given distance 
 | Overview | Plain-language verdict and four health cards (signal, delivery, tries per packet, response time) |
 | Live Telemetry & Signals | Detailed live measurements, node cards, Transmit power control with reconnect tracking, connection log |
 | Campus Mesh Topology | Map with the border router, static nodes and the test route (T1–T9, LL1–LL4); starts, labels and exports a test at a point |
-| Field Analysis | Graphs of the measured data: diagnosis, delivery heatmap, per-point charts, AI vs measured, and the power profile (transmit bursts and measured current) |
+| Field Analysis | Graphs of the measured data: diagnosis, path loss vs distance, delivery vs fade margin, delivery heatmap, per-point charts, AI vs measured, and the power profile (transmit bursts and measured current) |
 | Upload Control | Scheduler mode and each node's role (testing / normal / ignore) |
 | AI Optimizer & Tx Power Studio | Recommends the lowest TX power for a distance, environment and delivery target; delivery and ETX against distance at 10 / 14 / 20 dBm, decision matrix |
 | Guide | Glossary, page guide and a guided tour |

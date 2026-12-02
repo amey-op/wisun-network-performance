@@ -71,7 +71,7 @@ Code/
   each candidate says whether it was measured or estimated. The API limits the distance to 5–96 m (the range measured). The older random
   forests (with the simulated `experiment_results.csv`) are kept only as a fallback.
 - `field_analysis.py` computes the Field Analysis page: diagnosis (RSL drop vs delivery drop when lowering the
-  power), MAC-success heatmap, per-point charts, energy vs
+  power), path loss vs distance, delivery vs fade margin, MAC-success heatmap, per-point charts, energy vs
   reliability, model vs measured on unseen places, static timelines. Cached in `field_analysis_cache.json`.
 
 ### Training dataset (`build_training_dataset.py`)
