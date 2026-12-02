@@ -157,7 +157,6 @@ These are 1-hop values. A 2–3 hop node regularly sits at 300–1500 ms, so mos
 | "Signal did not follow" | RSL drop under 0.3 dB per dB of power | Verdict "unclear" |
 | "Margin left" | PDR drop under 3 points | Verdict "signal fell, delivery held (LOS-like)"; otherwise "at the limit (NLOS-like)" |
 | No-join cases | T3 0 dBm, T4 5 dBm, T7 10 dBm | Node never rejoined at that power |
-| Path-loss model | `PL = TX − RSL`; `PL = A + 10·n·log10(d)` | Log-distance fit per LOS / NLOS; `n` never below 0 |
 | AI model | physics-guided field model; Random Forest fallback (100 trees, `random_state 42`, 80/20 split) | Field model is used when present |
 | Model curves | gradient boosting, `max_iter 200`, `min_samples_leaf 5`, monotonic | PDR cannot fall and ETX cannot rise as signal improves; hops cannot rise with power |
 | Retrain | every 50 new rows, at least 300 s apart | Automatic |
@@ -217,7 +216,7 @@ multi-hop RTT reads "Slow" on the 1-hop scale. LL1 14 dBm is the one **C** grade
 
 1. **Two sets of distances:** the dataset folders use measured distances (T1 80.9 m); `build_training_dataset.py` uses older map distances (T1 83.1, T2 68.1, T3 52.0, T9 60.5, T4 36.5, T5 21.5, T6 20.1, T7 30.6, T8 46.2).
 2. **RSL colour vs verdict:** −85 to −95 dBm is amber text but a red card on the dashboard.
-3. **`api.py` `/api/tx-power-analytics` uses fixed formulas**, not measurements (path loss `38 + 34·log10(d)`); only the Field Analysis page uses the measured model.
+3. **`api.py` `/api/tx-power-analytics` uses fixed formulas**, not measurements (fixed curves); only the Field Analysis page uses the measured model.
 4. **5 and 0 dBm are in the LL datasets** but have no current value and are not in the model's power list.
 5. **`pdr_percent` is cumulative**; the training set rebuilds it per interval (`pdr_cumulative_percent` keeps the original).
 6. **ThingSpeak health hop counts cannot be tied to a node**; the Pi's per-node hop count is used.

@@ -63,14 +63,14 @@ find the lowest TX power that still gives reliable delivery at a given distance 
 | Overview | Plain-language verdict and four health cards (signal, delivery, tries per packet, response time) |
 | Live Telemetry & Signals | Detailed live measurements, node cards, Transmit power control with reconnect tracking, connection log |
 | Campus Mesh Topology | Map with the border router, static nodes and the test route (T1–T9, LL1–LL4); starts, labels and exports a test at a point |
-| Field Analysis | Graphs of the measured data: diagnosis, path loss, delivery heatmap, per-point charts, AI vs measured, and the power profile (transmit bursts and measured current) |
+| Field Analysis | Graphs of the measured data: diagnosis, delivery heatmap, per-point charts, AI vs measured, and the power profile (transmit bursts and measured current) |
 | Upload Control | Scheduler mode and each node's role (testing / normal / ignore) |
 | AI Optimizer & Tx Power Studio | Recommends the lowest TX power for a distance, environment and delivery target; delivery and ETX against distance at 10 / 14 / 20 dBm, decision matrix |
 | Guide | Glossary, page guide and a guided tour |
 
 **Data pipeline and AI**
 - `build_training_dataset.py` labels every Pi row with its place (map distance + LOS/NLOS), rebuilds MAC success per interval for the test-route rows, and corrects documented problems (stale RSL, a hop-count bug, missing TX power) without dropping rows.
-- `field_model.py`: path loss learned per place and environment; MAC success and ETX learned against fade margin with monotonic gradient boosting, each place × power group weighted equally; measured values are used where they exist.
+- `field_model.py`: the signal level at each place is learned from the measurements; MAC success and ETX are learned from the signal level with monotonic gradient boosting, each place × power group weighted equally; measured values are used where they exist.
 - Predicts RSL, MAC success, ETX, latency, parent changes and hops, and recommends the lowest TX power that meets a target success rate. Retrains itself as labelled rows arrive.
 
 **Power profiling**
@@ -172,14 +172,13 @@ TX power, 8 kept aside because their peak did not match; see `COVERAGE.md`).
 
 - **LOS links work at 10 dBm.** At T1–T3 and for the static LOS nodes, MAC success stayed at 96–100 % at 10 dBm, so
   20 dBm is not needed. The transmit current is 39.2 mA at 10 dBm against 98.8 mA at 20 dBm (about 60 % less).
-- **NLOS links need 14–20 dBm**, and distance matters less than obstruction. LOS path loss grows with distance
-  (path-loss exponent n ≈ 3.3), while NLOS path loss is about 92 dB whether 20 m or 65 m away. The closest test points
+- **NLOS links need 14–20 dBm**, and distance matters less than obstruction. The closest test points
   (T5 at 21.5 m, T7 at 30.6 m) were weaker than T1 at 83 m, and T8 (46.2 m) did not reach 95 % at 14 or 20 dBm.
 - **Telling LOS from NLOS by lowering the power (20 → 10 dBm):** at most LOS points (T2, T3, LL2–LL4) the signal fell 7–12 dB but
   delivery held; at NLOS points delivery fell with the signal; at T1 the signal barely followed the power change.
 - **The far points work at very low power because they are relayed.** At LL1–LL4 (73–96 m) delivery stayed at 95 % or
   more down to 0–10 dBm, but the node reached the border router through relays, so the signal there is the link to the
-  relay, not to the border router. At LL4 the signal fell to −99 dBm at 0 dBm, below the −96 dBm sensitivity we assumed, and
+  relay, not to the border router. At LL4 the signal fell to −99 dBm at 0 dBm and
   delivery was still about 96 %.
 - **The mesh routes around weak links.** Nodes choose parents by total path cost (ETX), not by "direct if possible":
   some points went through other nodes (2–3 hops) at some powers, 695a always routes through 6a4b.
@@ -204,7 +203,6 @@ at NLOS places is hard to predict for every model (about 15 points of error). Th
 - In multi-hop rows the RSL is the link to the parent node, not to the border router.
 - ThingSpeak's free plan allows one write per channel every 20 s, so ThingSpeak holds about one sample per node every
   1–2 min; the Pi's own CSV keeps every 10 s sample.
-- Fade margin uses an assumed receiver sensitivity of −96 dBm; some measurements are below it and still delivered.
 - The current table is the peak of the transmit bursts measured on the whole board (10 ms samples), not the radio alone.
 - Only node 4113 carried a working Si7021 sensor (22–29 Nov); later firmware on it did not include the sensor.
 - The AI Optimizer's starting dataset (`experiment_results.csv`) is simulated (87–321 m); all real predictions in the

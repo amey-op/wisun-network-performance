@@ -240,7 +240,7 @@ function PointCarousel({ tests, byPlace }) {
             <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
             <XAxis dataKey="tx" {...axis} unit=" dBm" padding={{ left: 30, right: 30 }} />
             <YAxis domain={['dataMin - 4', 'dataMax + 4']} {...axis} width={60} tickFormatter={(v) => Math.round(v)} />
-            <Tooltip content={<Tip rows={(p) => [['Power', `${p.tx} dBm`], ['RSL', `${p.rsl} dBm`], ['Fade margin', `${p.fade_margin_db} dB`]]} />} />
+            <Tooltip content={<Tip rows={(p) => [['Power', `${p.tx} dBm`], ['RSL', `${p.rsl} dBm`]]} />} />
             <Line dataKey="rsl" stroke={C.third} strokeWidth={2.5} dot={{ r: 6, strokeWidth: 2.5, stroke: 'var(--bg-surface)', fill: C.third }} isAnimationActive={false}
               label={{ position: 'top', fill: 'var(--text-secondary)', fontSize: 11, formatter: (v) => Number(v).toFixed(1) }} />
           </LineChart>
@@ -274,11 +274,6 @@ export default function FieldAnalysis() {
     const tests = [...new Set(places.filter((p) => p.kind === 'test').map((p) => p.place))]
       .sort((x, y) => (x.startsWith('LL') - y.startsWith('LL')) || (Number(x.replace(/\D/g, '')) - Number(y.replace(/\D/g, ''))));   // T1…T9, then LL1…LL4
     const byPlace = (name) => places.filter((p) => p.place === name && [0, 5, 10, 14, 20].includes(p.tx) && p.rows >= 3).sort((x, y) => x.tx - y.tx);
-    const pl = a.path_loss;
-    const fit = pl.fit.map((r) => ({ distance_m: r.distance_m, LOS: r.LOS, NLOS: r.NLOS }));
-    const plPts = (env) => pl.points.filter((p) => p.environment === env).map((p) => ({ ...p, labelPos: p.place === 'T6' ? 'left' : undefined }));
-    const fadeCurve = a.fade.curve;
-    const fadePts = (env) => a.fade.points.filter((p) => p.environment === env && p.fade_margin_db >= 0 && p.fade_margin_db <= 60);
     const energy = [10, 14, 20].map((tx) => {
       const L = a.energy.find((e) => e.environment === 'LOS' && e.tx === tx) || {};
       const N = a.energy.find((e) => e.environment === 'NLOS' && e.tx === tx) || {};
@@ -286,7 +281,7 @@ export default function FieldAnalysis() {
     });
     const held = a.held_out;
     const mae = (k1, k2) => (held.reduce((s, r) => s + Math.abs(r[k1] - r[k2]), 0) / held.length).toFixed(1);
-    return { tests, byPlace, fit, plPts, fadeCurve, fadePts, energy, held, maeRsl: mae('measured_rsl', 'predicted_rsl'), maePdr: mae('measured_pdr', 'predicted_pdr') };
+    return { tests, byPlace, energy, held, maeRsl: mae('measured_rsl', 'predicted_rsl'), maePdr: mae('measured_pdr', 'predicted_pdr') };
   }, [a]);
 
   if (err) return (
@@ -302,8 +297,6 @@ export default function FieldAnalysis() {
     </>
   );
 
-  const exp = a.path_loss.exponent;
-  const nlosPl = a.path_loss.fit.find((r) => r.distance_m === 30)?.NLOS;
   const diag = a.diagnosis;
   const tl = (a.timelines[node] || []).map((r) => ({ ...r, label: r.t.slice(5, 13).replace('T', ' ') }));
 
@@ -339,46 +332,6 @@ export default function FieldAnalysis() {
                     shape={point(env === 'NLOS', { label: true, size: 10 })} />
                 ))}
               </ScatterChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-
-        <Card icon={Radio} title="Path loss vs distance" takeaway={`LOS points follow a log-distance curve (n = ${exp.LOS}). NLOS points lose about ${nlosPl} dB whether 20 m or 65 m away: the near points look up past the building edge and trees, so obstruction matters more than distance.`}
-          table={{ cols: [['place', 'Place'], ['kind', 'Type'], ['environment', 'Env'], ['distance_m', 'Distance m'], ['path_loss_db', 'Path loss dB']], rows: a.path_loss.points }}>
-          <div className="fa-chart" style={{ height: 290 }}>
-            <ResponsiveContainer>
-              <ComposedChart margin={{ top: 10, right: 44, bottom: 20, left: 0 }}>
-                {grid}
-                <XAxis type="number" dataKey="distance_m" domain={[0, 90]} unit=" m" {...axis} allowDuplicatedCategory={false}
-                  label={{ value: 'Distance to border router', position: 'insideBottom', offset: -10, fill: 'var(--text-secondary)', fontSize: 11 }} />
-                <YAxis type="number" domain={[40, 110]} unit=" dB" {...axis} />
-                <Tooltip content={<Tip rows={(p) => p.place ? [['Place', `${p.place} (${p.kind})`], ['Distance', `${p.distance_m} m`], ['Env', p.environment], ['Path loss', `${p.path_loss_db} dB`]] : [['Distance', `${p.distance_m} m`], ['LOS fit', `${p.LOS} dB`], ['NLOS fit', `${p.NLOS} dB`]]} />} />
-                <Legend verticalAlign="top" height={28} iconSize={12} wrapperStyle={{ fontSize: 12 }} />
-                <Line data={d.fit} dataKey="LOS" name="LOS fit" stroke={C.LOS} strokeWidth={2} dot={false} legendType="none" />
-                <Line data={d.fit} dataKey="NLOS" name="NLOS fit" stroke={C.NLOS} strokeWidth={2} strokeDasharray="6 4" dot={false} legendType="none" />
-                <Scatter data={d.plPts('LOS')} dataKey="path_loss_db" name="LOS" fill={C.LOS} shape={point(false, { label: true, pos: 'right' })} />
-                <Scatter data={d.plPts('NLOS')} dataKey="path_loss_db" name="NLOS" fill={C.NLOS} shape={point(true, { label: true, pos: 'right' })} />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-
-        <Card icon={Activity} title="Delivery vs fade margin (the cliff)" takeaway="Fade margin is how far the signal is above the radio's −96 dBm sensitivity. LOS links stay near 100 % down to small margins; NLOS links (multipath, obstruction) need far more margin for the same delivery. Lines: the AI model's learned curves; dots: measured (each place × power weighted equally)."
-          table={{ cols: [['environment', 'Env'], ['fade_margin_db', 'Fade margin dB'], ['pdr', 'Delivery %'], ['groups', 'Place×power groups']], rows: a.fade.points }}>
-          <div className="fa-chart" style={{ height: 290 }}>
-            <ResponsiveContainer>
-              <ComposedChart margin={{ top: 10, right: 16, bottom: 20, left: 0 }}>
-                {grid}
-                <XAxis type="number" dataKey="fade_margin_db" domain={[0, 60]} unit=" dB" {...axis}
-                  label={{ value: 'Fade margin (RSL above −96 dBm)', position: 'insideBottom', offset: -10, fill: 'var(--text-secondary)', fontSize: 11 }} />
-                <YAxis type="number" domain={[40, 100]} unit="%" {...axis} />
-                <Tooltip content={<Tip rows={(p) => p.environment ? [['Env', p.environment], ['Fade margin', `${p.fade_margin_db} dB`], ['Delivery', `${p.pdr}%`], ['Groups', p.groups]] : [['Fade margin', `${p.fade_margin_db} dB`], ['LOS model', `${p.LOS}%`], ['NLOS model', `${p.NLOS}%`]]} />} />
-                <Legend verticalAlign="top" height={28} iconSize={12} wrapperStyle={{ fontSize: 12 }} />
-                <Line data={d.fadeCurve} dataKey="LOS" name="LOS model" stroke={C.LOS} strokeWidth={2} dot={false} legendType="none" />
-                <Line data={d.fadeCurve} dataKey="NLOS" name="NLOS model" stroke={C.NLOS} strokeWidth={2} strokeDasharray="6 4" dot={false} legendType="none" />
-                <Scatter data={d.fadePts('LOS')} dataKey="pdr" name="LOS" fill={C.LOS} shape={point(false, { size: 7 })} />
-                <Scatter data={d.fadePts('NLOS')} dataKey="pdr" name="NLOS" fill={C.NLOS} shape={point(true, { size: 7 })} />
-              </ComposedChart>
             </ResponsiveContainer>
           </div>
         </Card>

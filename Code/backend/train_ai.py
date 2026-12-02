@@ -49,7 +49,7 @@ def train_and_save_model(extra_df=None, extra_weight=1):
         from field_model import FieldModel
         fm = FieldModel().fit(extra_df)
         trained_models["field_model"] = fm
-        print(f"Trained field_model on {fm.n_rows} real rows, path-loss exponent {fm.path_loss_exponent()}")
+        print(f"Trained field_model on {fm.n_rows} real rows")
 
     model_path = os.path.join(os.path.dirname(__file__), "wisun_tx_power_ai.pkl")
     with open(model_path, 'wb') as f:

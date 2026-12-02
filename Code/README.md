@@ -60,9 +60,9 @@ Code/
 
 - Inputs: distance (m), TX power (dBm), LOS/NLOS. Outputs: RSL, MAC success, ETX, latency, parent changes, hops.
 - `field_model.py` (trained by `train_ai.py` on every real row with a known place, saved in `wisun_tx_power_ai.pkl`):
-  1. Path loss (TX − RSL) belongs to the place, not the power: per measured place the median over its powers;
-     for other distances a log-distance fit per environment (PL = A + 10·n·log10 d). RSL(tx) = tx − path loss.
-  2. MAC success and ETX are learned against fade margin (RSL above −96 dBm) and LOS/NLOS with monotonic gradient
+  1. The signal level at a place is learned from the measurements, so it follows the TX power: RSL(tx) = tx − the loss
+     measured at that place. Distances that were not measured use a fit over the measured places, per environment.
+  2. MAC success and ETX are learned from the signal level and LOS/NLOS with monotonic gradient
      boosting, every place × power group weighted equally.
   3. A power measured at a place (≥ 3 rows) uses the measurement; an unmeasured one uses the curve shifted by how
      that place did at its measured powers. Across powers, success can only rise and ETX only fall.
@@ -71,7 +71,7 @@ Code/
   each candidate says whether it was measured or estimated. The API limits the distance to 5–96 m (the range measured). The older random
   forests (with the simulated `experiment_results.csv`) are kept only as a fallback.
 - `field_analysis.py` computes the Field Analysis page: diagnosis (RSL drop vs delivery drop when lowering the
-  power), path loss vs distance, delivery vs fade margin, MAC-success heatmap, per-point charts, energy vs
+  power), MAC-success heatmap, per-point charts, energy vs
   reliability, model vs measured on unseen places, static timelines. Cached in `field_analysis_cache.json`.
 
 ### Training dataset (`build_training_dataset.py`)

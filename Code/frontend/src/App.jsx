@@ -580,11 +580,11 @@ export default function App() {
                         <span>Clear Line-of-Sight</span>
                       </div>
                       <span className="env-card-badge" style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#10b981' }}>
-                        LOS (n = 2.2)
+                        LOS
                       </span>
                     </div>
                     <div className="env-card-desc">
-                      Sports Arena, Open Campus Plazas, Basketball Court. Low path loss, high fade margin.
+                      Sports Arena, Open Campus Plazas, Basketball Court. Clear view, strong signal.
                     </div>
                   </button>
 
@@ -603,7 +603,7 @@ export default function App() {
                         <span>Obstructed Non-LOS</span>
                       </div>
                       <span className="env-card-badge" style={{ background: 'rgba(37, 99, 235, 0.15)', color: '#3b82f6' }}>
-                        NLOS (n = 3.4)
+                        NLOS
                       </span>
                     </div>
                     <div className="env-card-desc">
