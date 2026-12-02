@@ -147,10 +147,10 @@ function Heatmap({ a, tests }) {
     return { t, env: any?.environment, dist: any?.distance_m };
   });
   const tableRows = rows.map((r) => Object.fromEntries([['point', `${r.t} · ${r.dist} m (${r.env})`],
-    ...POWERS.map((tx) => [tx, (a.no_join?.[r.t] || []).includes(tx) ? 'no join' : cell(r.t, tx)?.[mode] ?? null])]));
+    ...POWERS.map((tx) => [tx, (a.no_join?.[r.t] || []).includes(tx) || !cell(r.t, tx) ? "didn't join" : cell(r.t, tx)?.[mode] ?? null])]));
   return (
     <Card wide icon={Table2} title="MAC success at every point and power"
-      takeaway="One cell per test point and TX power. Per interval is the accurate value at that power; Recorded is the node's own running average since it started (what the old summaries used), which still carried earlier powers. 'no join': the node was set to that power and never rejoined; '—': not tested."
+      takeaway="One cell per test point and TX power. Per interval is the accurate value at that power; Recorded is the node's own running average since it started (what the old summaries used), which still carried earlier powers. Grey “didn’t join” means the node never connected at that power."
       table={{ cols: [['point', 'Point'], ...POWERS.map((tx) => [tx, `${tx} dBm`])], rows: tableRows }}>
       <div className="fa-seg">
         <button className={mode === 'pdr' ? 'on' : ''} onClick={() => setMode('pdr')}>Per interval</button>
@@ -166,11 +166,12 @@ function Heatmap({ a, tests }) {
               const c = cell(r.t, tx);
               const nj = (a.no_join?.[r.t] || []).includes(tx);
               const v = c?.[mode];
-              const g = nj ? 'poor' : grade(v);
+              const none = nj || !c;                                   // set to this power and never joined, or nothing recorded
+              const g = none ? 'none' : grade(v);
               return (
-                <div key={tx} className={`fa-heat-cell ${g}`} title={c ? `${r.t} at ${tx} dBm: ${v}% (${c.rows} rows, RSL ${c.rsl} dBm, hops ${c.hops})` : nj ? 'set to this power, never rejoined' : 'not tested'}>
-                  {nj ? 'no join' : v == null ? '—' : v.toFixed(1)}
-                  {c && <small>{c.rows} rows</small>}
+                <div key={tx} className={`fa-heat-cell ${g}`} title={c && !nj ? `${r.t} at ${tx} dBm: ${v}% (${c.rows} rows, RSL ${c.rsl} dBm, hops ${c.hops})` : `${r.t} at ${tx} dBm: the node did not join`}>
+                  {none ? "didn't join" : v == null ? '—' : v.toFixed(1)}
+                  {c && !nj && <small>{c.rows} rows</small>}
                 </div>
               );
             })}
@@ -179,7 +180,7 @@ function Heatmap({ a, tests }) {
       </div>
       <div className="fa-heat-legend">
         <span><i className="good" /> ≥ 95 % good</span><span><i className="fair" /> 85–95 % fair</span>
-        <span><i className="poor" /> &lt; 85 % poor / no join</span><span><i className="none" /> not tested</span>
+        <span><i className="poor" /> &lt; 85 % poor</span><span><i className="none" /> didn't join</span>
       </div>
     </Card>
   );
