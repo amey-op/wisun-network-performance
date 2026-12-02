@@ -244,6 +244,47 @@ function StaticNodes({ places }) {
   );
 }
 
+// ---- signal to spare (fade margin) at each TX power, line of sight against obstructed, with the delivery it gave
+function SpareSignal({ places }) {
+  const data = useMemo(() => [20, 14, 10, 5, 0].map((tx) => {
+    const row = { tx: `${tx} dBm` };
+    ['LOS', 'NLOS'].forEach((env) => {
+      const v = places.filter((p) => p.kind === 'test' && p.environment === env && p.tx === tx && p.rows >= 3 && p.fade_margin_db != null && p.pdr != null);
+      row[`${env}_n`] = v.length;
+      row[`${env}_fade`] = v.length ? v.reduce((t, p) => t + p.fade_margin_db, 0) / v.length : null;
+      row[`${env}_pdr`] = v.length ? v.reduce((t, p) => t + p.pdr, 0) / v.length : null;
+    });
+    return row;
+  }), [places]);
+  const tableRows = data.map((r) => ({ tx: r.tx, LOS_fade: r.LOS_fade?.toFixed(1), LOS_pdr: r.LOS_pdr?.toFixed(1), NLOS_fade: r.NLOS_fade?.toFixed(1), NLOS_pdr: r.NLOS_pdr?.toFixed(1), n: `${r.LOS_n} LOS · ${r.NLOS_n} NLOS` }));
+  const topLabel = (env) => ({ x, y, width, index }) => {
+    const r = data[index];
+    if (r?.[`${env}_pdr`] == null) return null;
+    return (<text x={x + width / 2} y={y - 6} textAnchor="middle" fontSize={11} fontWeight={600} fill="var(--text-primary)">{r[`${env}_pdr`].toFixed(0)} %</text>);
+  };
+  return (
+    <Card icon={Activity} title="Signal to spare and delivery at each power"
+      takeaway="Bar height is how much signal the link has to spare (the fade margin, in dB). The number on top of each bar is the delivery at that power. Lowering the power uses up the spare signal, but on line-of-sight links delivery barely moves. Obstructed links deliver less even with similar signal to spare."
+      table={{ cols: [['tx', 'TX power'], ['LOS_fade', 'LOS spare (dB)'], ['LOS_pdr', 'LOS delivery (%)'], ['NLOS_fade', 'NLOS spare (dB)'], ['NLOS_pdr', 'NLOS delivery (%)'], ['n', 'Places averaged']], rows: tableRows }}>
+      <div className="fa-chart" style={{ height: 300 }}>
+        <ResponsiveContainer>
+          <BarChart data={data} margin={{ top: 26, right: 16, bottom: 4, left: 0 }} barGap={4}>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
+            <XAxis dataKey="tx" {...axis} />
+            <YAxis domain={[0, 30]} unit=" dB" {...axis} />
+            <Tooltip cursor={{ fill: 'var(--bg-surface-hover)' }} content={<Tip rows={(p) => [['Power', p.tx],
+              ['Line of sight', p.LOS_fade == null ? 'not measured' : `${p.LOS_fade.toFixed(1)} dB to spare · ${p.LOS_pdr.toFixed(1)} % delivered (${p.LOS_n} places)`],
+              ['Obstructed', p.NLOS_fade == null ? 'not measured' : `${p.NLOS_fade.toFixed(1)} dB to spare · ${p.NLOS_pdr.toFixed(1)} % delivered (${p.NLOS_n} places)`]]} />} />
+            <Legend verticalAlign="top" height={28} iconSize={12} wrapperStyle={{ fontSize: 12 }} />
+            <Bar dataKey="LOS_fade" name="Line of sight" fill={C.LOS} radius={[4, 4, 0, 0]} maxBarSize={44} isAnimationActive={false}><LabelList content={topLabel('LOS')} /></Bar>
+            <Bar dataKey="NLOS_fade" name="Obstructed" fill={C.NLOS} radius={[4, 4, 0, 0]} maxBarSize={44} isAnimationActive={false}><LabelList content={topLabel('NLOS')} /></Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </Card>
+  );
+}
+
 function Stat({ label, value, sub }) {
   return (<div className="fa-stat"><div className="fa-stat-label">{label}</div><div className="fa-stat-value">{value}</div><div className="fa-stat-sub">{sub}</div></div>);
 }
@@ -417,7 +458,7 @@ export default function FieldAnalysis() {
         <div className="panel-title"><FlaskConical size={16} /><span>Field Analysis: overview</span></div>
         <p>Real measurements from {a.period[0]} to {a.period[1]}: the static nodes and the test route. Delivery is the MAC success at each power.</p>
         <div className="fa-stats">
-          <Stat label="Data" value={`${a.rows.toLocaleString()} samples`} sub={`${d.tests.length} test points, T1–T9 and LL1–LL4`} />
+          <Stat label="Data" value={`${a.rows.toLocaleString()} samples`} sub={`${a.places.filter((p) => p.kind === 'static').reduce((t, p) => t + p.rows, 0).toLocaleString()} from the static nodes · ${a.places.filter((p) => p.kind === 'test').reduce((t, p) => t + p.rows, 0).toLocaleString()} from ${d.tests.length} test points (T1–T9, LL1–LL4)`} />
           <Stat label="Power saved at 10 dBm" value={`≈ ${Math.round(maSaving(10))} % less`} sub={`transmit current than 20 dBm (${MA[10]} against ${MA[20]} mA)`} />
           <Stat label="AI estimate error" value={`±${d.maeRsl} dB · ±${d.maePdr} pts`} sub="signal and delivery, predicted for places it has not seen" />
         </div>
@@ -467,25 +508,7 @@ export default function FieldAnalysis() {
           </div>
         </Card>
 
-        <Card icon={Activity} title="Delivery vs fade margin (the cliff)"
-          table={{ cols: [['environment', 'Env'], ['fade_margin_db', 'Fade margin dB'], ['pdr', 'Delivery %'], ['groups', 'Place×power groups']], rows: a.fade.points }}>
-          <div className="fa-chart" style={{ height: 290 }}>
-            <ResponsiveContainer>
-              <ComposedChart margin={{ top: 10, right: 16, bottom: 20, left: 0 }}>
-                {grid}
-                <XAxis type="number" dataKey="fade_margin_db" domain={[0, 60]} unit=" dB" {...axis}
-                  label={{ value: 'Fade margin (RSL above −96 dBm)', position: 'insideBottom', offset: -10, fill: 'var(--text-secondary)', fontSize: 11 }} />
-                <YAxis type="number" domain={[40, 100]} unit="%" {...axis} />
-                <Tooltip content={<Tip rows={(p) => p.environment ? [['Env', p.environment], ['Fade margin', `${p.fade_margin_db} dB`], ['Delivery', `${p.pdr}%`], ['Groups', p.groups]] : [['Fade margin', `${p.fade_margin_db} dB`], ['LOS model', `${p.LOS}%`], ['NLOS model', `${p.NLOS}%`]]} />} />
-                <Legend verticalAlign="top" height={28} iconSize={12} wrapperStyle={{ fontSize: 12 }} />
-                <Line data={d.fadeCurve} dataKey="LOS" name="LOS model" stroke={C.LOS} strokeWidth={2} dot={false} legendType="none" />
-                <Line data={d.fadeCurve} dataKey="NLOS" name="NLOS model" stroke={C.NLOS} strokeWidth={2} strokeDasharray="6 4" dot={false} legendType="none" />
-                <Scatter data={d.fadePts('LOS')} dataKey="pdr" name="LOS" fill={C.LOS} shape={point(false, { size: 7 })} />
-                <Scatter data={d.fadePts('NLOS')} dataKey="pdr" name="NLOS" fill={C.NLOS} shape={point(true, { size: 7 })} />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
+        <SpareSignal places={a.places} />
 
         <Heatmap a={a} tests={d.tests} />
 

@@ -216,7 +216,7 @@ export const GLOSSARY = {
   ai: {
     name: 'AI optimizer & knowledge base', group: 'ai',
     short: 'A model that recommends the lowest Tx power meeting your target delivery.',
-    plain: 'The AI was first trained on 2,500 sample measurements. Every real reading from your node is now logged automatically and, once its distance is set, added to the training data (weighted ×10) and the model retrains itself. The more real data, the better the recommendations.',
+    plain: 'The AI is trained on our real field data: about 108,000 readings, 108,072 from the static nodes and 679 from the 13 test points (T1–T9 and LL1–LL4). Each place and power counts equally, so the long static logs do not drown out the test points. It retrains itself as new labelled readings arrive. A small simulated starter set is kept only as a fallback.',
     related: ['distance', 'los_nlos', 'tx_power'],
   },
   mesh_stations: {

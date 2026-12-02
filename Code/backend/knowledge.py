@@ -144,6 +144,17 @@ def sensor_rows(limit=500):
     return df.tail(limit).where(df.tail(limit).notna(), None).to_dict("records")
 
 
+_ds_cache = {"mtime": None, "df": None}
+
+
+def _dataset():
+    """training_dataset.csv, read once and kept until the file changes (it is ~19 MB; /api/stats asks every few seconds)."""
+    m = os.path.getmtime(DATASET_CSV)
+    if _ds_cache["mtime"] != m:
+        _ds_cache.update(mtime=m, df=pd.read_csv(DATASET_CSV, usecols=lambda c: c in COLUMNS, low_memory=False))
+    return _ds_cache["df"]
+
+
 def real_rows():
     """Real rows usable for training: need a known distance (>0) and a Tx power."""
     if not os.path.exists(REAL_CSV):
@@ -151,7 +162,7 @@ def real_rows():
     with _lock:
         df = pd.read_csv(REAL_CSV)
     if os.path.exists(DATASET_CSV):
-        ds = pd.read_csv(DATASET_CSV)
+        ds = _dataset()
         end = ds["timestamp"].max()
         keep = (df["timestamp"] < DATASET_FROM) | (df["timestamp"] > end)     # rows the dataset does not cover
         df = pd.concat([df[keep], ds[[c for c in ds.columns if c in COLUMNS]]], ignore_index=True)

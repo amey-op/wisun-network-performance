@@ -79,6 +79,9 @@ export default function App() {
   const [environment, setEnvironment] = useState('NLOS'); // 'LOS' | 'NLOS'
   const [prediction, setPrediction] = useState(null);
   const [loadingAi, setLoadingAi] = useState(false);
+  const [aiError, setAiError] = useState(false);
+  const aiSeq = useRef(0);                 // only the newest request may set the result
+  const aiRetry = useRef(null);
 
 
   // Sync theme
@@ -103,6 +106,11 @@ export default function App() {
   useEffect(() => {
     runAiInference();
   }, [distance, targetPDR, environment]);
+
+  useEffect(() => {                         // opening the AI tab always refreshes the recommendation
+    if (activeTab === 'ai-optimizer') runAiInference();
+    return () => clearTimeout(aiRetry.current);
+  }, [activeTab]);
 
   const fetchInitialData = async () => {
     try {
@@ -130,20 +138,24 @@ export default function App() {
   };
 
   const runAiInference = async () => {
+    const seq = ++aiSeq.current;
+    clearTimeout(aiRetry.current);
     setLoadingAi(true);
     try {
       const res = await axios.get(`${API_BASE}/predict`, {
-        params: {
-          distance: distance,
-          target_pdr: targetPDR,
-          environment: environment
-        }
+        params: { distance, target_pdr: targetPDR, environment },
+        timeout: 20000,
       });
-      setPrediction(res.data);
+      if (seq !== aiSeq.current) return;          // a newer request was sent meanwhile
+      if (res.data && res.data.recommended_tx_power_dbm != null) { setPrediction(res.data); setAiError(false); }
+      else throw new Error('empty prediction');
     } catch (err) {
-      console.error("AI inference failed", err);
+      if (seq !== aiSeq.current) return;
+      console.error("AI inference failed, retrying", err);
+      setAiError(true);
+      aiRetry.current = setTimeout(runAiInference, 3000);   // backend starting or busy: try again
     } finally {
-      setLoadingAi(false);
+      if (seq === aiSeq.current) setLoadingAi(false);
     }
   };
 
@@ -472,10 +484,10 @@ export default function App() {
                 <Cpu size={18} color="var(--accent-blue)" />
                 <span>AI Adaptive Transmission Power Control (ATPC) Inference</span>
               </div>
-              <span className="panel-tag">RANDOM FOREST MULTI-OUTPUT REGRESSOR</span>
+              <span className="panel-tag">PHYSICS-GUIDED MODEL · REAL FIELD DATA</span>
             </div>
             <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-              Trained on 2,500 empirical measurements to recommend the lowest transmit power (10, 14, or 20 dBm) that satisfies your PDR SLA while preventing RF collisions and maximizing battery lifespan.
+              Trained on about 108,000 real measurements from our network: 108,072 from the static nodes left in place for days, and 679 from the 13 test points (T1–T9 and LL1–LL4, 14 test sessions) where we stepped the power from 20 down to 0 dBm. It recommends the lowest transmit power (10, 14 or 20 dBm) that still meets your delivery target.
             </p>
           </div>
 
@@ -612,6 +624,11 @@ export default function App() {
             </div>
 
             {/* Inference Output Card */}
+            {!prediction && (
+              <div className="panel" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                <Cpu size={16} /> {aiError ? 'Waiting for the AI model on the backend, retrying every few seconds…' : 'Working out the recommendation…'}
+              </div>
+            )}
             {prediction && (
               <div className="panel">
                 <div className="panel-header">

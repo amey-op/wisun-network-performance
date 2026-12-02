@@ -201,6 +201,85 @@ def get_field_analysis():
     import field_analysis
     return field_analysis.analysis()
 
+import json
+import math
+import uuid
+MAP_JSON = os.path.join(os.path.dirname(__file__), "map_nodes.json")
+CAMPUS_CENTER = (17.445568, 78.349861)   # map centre only (IIIT Hyderabad); no device is placed here by default
+
+
+def _load_map():
+    try:
+        return json.load(open(MAP_JSON))
+    except Exception:
+        return {}
+
+
+def _save_map(m):
+    json.dump(m, open(MAP_JSON, "w"), indent=2)
+
+
+def _grade(pdr, etx):
+    if pdr is None:
+        return "A"
+    return "A" if pdr >= 95 and (etx or 1) <= 1.2 else "B" if pdr >= 85 else "C"
+
+
+def _haversine_m(a, b):
+    r = 6371000.0
+    p1, p2 = math.radians(a[0]), math.radians(b[0])
+    dp, dl = p2 - p1, math.radians(b[1] - a[1])
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(h))
+
+
+def _real_devices():
+    return network()["devices"]
+
+
+def _live_by_ip():
+    return {d["ip"]: d for d in network()["devices"]}
+
+
+def _compose_nodes():
+    """Every placed/planned map node + every live device that has not been placed yet."""
+    placed, live = _load_map(), _live_by_ip()
+    used = {p.get("device_ip") for p in placed.values() if p.get("device_ip")}
+    rows = []
+    for pid, p in placed.items():
+        rows.append(_row(pid, p, live.get(p.get("device_ip"))))
+    for ip, d in live.items():
+        if ip not in used:
+            rows.append(_row(None, {"type": "border_router" if d["role"] == "border_router" else "node", "device_ip": ip, "lat": None, "lng": None}, d))
+    br = next((r for r in rows if r["type"] == "border_router" and r["lat"] is not None), None)
+    for r in rows:
+        r["distance_m"] = round(_haversine_m((br["lat"], br["lng"]), (r["lat"], r["lng"])), 1) if br and r["lat"] is not None and r is not br else (0 if r is br else None)
+    return rows
+
+
+def _row(pid, p, d):
+    m = (d or {}).get("metrics", {})
+    is_br = p.get("type") == "border_router"
+    ip = p.get("device_ip")
+    cfg = knowledge.get_node_config(ip) if ip else {}
+    pdr = m.get("mac_tx_success_pct")
+    name = p.get("name") or ("Border Router" if is_br else ("Wi-SUN Node " + ip[-4:] if ip else "Planned node"))
+    return {
+        "id": pid or ip, "placed": pid is not None, "name": name, "zone": p.get("zone", ""),
+        "type": p.get("type", "node"), "lat": p.get("lat"), "lng": p.get("lng"), "device_ip": ip,
+        "live": d is not None, "status": ("online" if d["alive"] else "offline") if d else "planned",
+        "rsl_dbm": m.get("rsl_dbm"), "pdr_percent": (100.0 if is_br and d else pdr), "tx_power_dbm": m.get("tx_power_dbm"),
+        "current_draw_ma": knowledge.current_ma(m.get("tx_power_dbm")), "hop_count": (d or {}).get("hops"),
+        "etx": m.get("etx"), "parent_ip": (d or {}).get("parent"), "rpl_rank": m.get("rpl_rank"), "parent_changes": m.get("rpl_local_repair", 0) + m.get("rpl_global_repair", 0),
+        "link_grade": _grade(pdr, m.get("etx")), "rtt_ms": (d or {}).get("rtt_last_ms"),
+        "hardware": ((d or {}).get("info") or {}).get("board") or ("Explorer Kit RCP" if is_br and d else "-"),
+        "role": "Wi-SUN FAN 1.1 Border Router" if is_br else "Wi-SUN FFN node",
+        "config_distance_m": cfg.get("distance_m"), "environment": cfg.get("environment"),
+        "test": bool(p.get("test")), "seq": p.get("seq"), "point_env": p.get("environment", "LOS"),
+        "active_point": cfg.get("zone") or None,
+    }
+
+
 @app.get("/api/map-nodes")
 def map_nodes():
     return {"center": CAMPUS_CENTER, "nodes": _compose_nodes(),
