@@ -280,14 +280,9 @@ export default function FieldAnalysis() {
     const plPts = (env) => pl.points.filter((p) => p.environment === env).map((p) => ({ ...p, labelPos: p.place === 'T6' ? 'left' : undefined }));
     const fadeCurve = a.fade.curve;
     const fadePts = (env) => a.fade.points.filter((p) => p.environment === env && p.fade_margin_db >= 0 && p.fade_margin_db <= 60);
-    const energy = [10, 14, 20].map((tx) => {
-      const L = a.energy.find((e) => e.environment === 'LOS' && e.tx === tx) || {};
-      const N = a.energy.find((e) => e.environment === 'NLOS' && e.tx === tx) || {};
-      return { tx: `${tx} dBm · ${L.current_ma || N.current_ma} mA`, LOS: L.pdr_mean, NLOS: N.pdr_mean, LOS_worst: L.pdr_worst, NLOS_worst: N.pdr_worst };
-    });
     const held = a.held_out;
     const mae = (k1, k2) => (held.reduce((s, r) => s + Math.abs(r[k1] - r[k2]), 0) / held.length).toFixed(1);
-    return { tests, byPlace, fit, plPts, fadeCurve, fadePts, energy, held, maeRsl: mae('measured_rsl', 'predicted_rsl'), maePdr: mae('measured_pdr', 'predicted_pdr') };
+    return { tests, byPlace, fit, plPts, fadeCurve, fadePts, held, maeRsl: mae('measured_rsl', 'predicted_rsl'), maePdr: mae('measured_pdr', 'predicted_pdr') };
   }, [a]);
 
   if (err) return (
@@ -387,43 +382,6 @@ export default function FieldAnalysis() {
         <PointCarousel tests={d.tests} byPlace={d.byPlace} />
 
         <PowerProfile />
-
-        <Card icon={Zap} title="Energy vs reliability" takeaway={`Mean delivery over all measured places at each power. LOS gains nothing above 10 dBm, so 10 dBm saves ${maSaving(10)} % of the transmit current. NLOS needs 14–20 dBm and still has weak spots (worst values in the table).`}
-          table={{ cols: [['tx', 'Power · current'], ['LOS', 'LOS mean %'], ['LOS_worst', 'LOS worst %'], ['NLOS', 'NLOS mean %'], ['NLOS_worst', 'NLOS worst %']], rows: d.energy }}>
-          <div className="fa-chart" style={{ height: 270 }}>
-            <ResponsiveContainer>
-              <BarChart data={d.energy} margin={{ top: 10, right: 16, bottom: 4, left: 0 }} barGap={2}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
-                <XAxis dataKey="tx" {...axis} />
-                <YAxis domain={[50, 100]} unit="%" {...axis} />
-                <Tooltip cursor={{ fill: 'var(--bg-surface-hover)' }} content={<Tip rows={(p) => [['Power', p.tx], ['LOS', `${p.LOS}% (worst ${p.LOS_worst}%)`], ['NLOS', `${p.NLOS}% (worst ${p.NLOS_worst}%)`]]} />} />
-                <Legend verticalAlign="top" height={28} iconSize={12} wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="LOS" fill={C.LOS} radius={[4, 4, 0, 0]} maxBarSize={36}><LabelList dataKey="LOS" position="top" fill="var(--text-secondary)" fontSize={10} /></Bar>
-                <Bar dataKey="NLOS" fill={C.NLOS} radius={[4, 4, 0, 0]} maxBarSize={36}><LabelList dataKey="NLOS" position="top" fill="var(--text-secondary)" fontSize={10} /></Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-
-        <Card icon={Cpu} title="AI model vs measured (unseen places)" takeaway={`Each place is predicted by a model trained without that place. Points on the diagonal are perfect. Average error: ${d.maePdr} points of delivery, ${d.maeRsl} dB of RSL. The NLOS points are the hardest: their delivery depends on more than signal strength.`}
-          table={{ cols: [['place', 'Place'], ['environment', 'Env'], ['tx', 'TX dBm'], ['measured_pdr', 'Measured %'], ['predicted_pdr', 'Predicted %'], ['measured_rsl', 'Measured RSL'], ['predicted_rsl', 'Predicted RSL']], rows: d.held }}>
-          <div className="fa-chart" style={{ height: 270 }}>
-            <ResponsiveContainer>
-              <ScatterChart margin={{ top: 10, right: 16, bottom: 20, left: 0 }}>
-                {grid}
-                <XAxis type="number" dataKey="measured_pdr" domain={[40, 100]} unit="%" {...axis}
-                  label={{ value: 'Measured delivery', position: 'insideBottom', offset: -10, fill: 'var(--text-secondary)', fontSize: 11 }} />
-                <YAxis type="number" dataKey="predicted_pdr" domain={[40, 100]} unit="%" {...axis} />
-                <ReferenceLine segment={[{ x: 40, y: 40 }, { x: 100, y: 100 }]} stroke="var(--text-muted)" strokeDasharray="4 4" />
-                <Tooltip content={<Tip rows={(p) => [['Place', `${p.place} (${p.environment})`], ['Power', `${p.tx} dBm`], ['Measured', `${p.measured_pdr}%`], ['Predicted', `${p.predicted_pdr}%`]]} />} />
-                <Legend verticalAlign="top" height={28} iconSize={12} wrapperStyle={{ fontSize: 12 }} />
-                {['LOS', 'NLOS'].map((env) => (
-                  <Scatter key={env} name={env} data={d.held.filter((h) => h.environment === env)} fill={C[env]} shape={point(env === 'NLOS', { size: 8 })} />
-                ))}
-              </ScatterChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
 
         <Card wide icon={Clock} title="Static nodes over time" takeaway="Hourly averages. 8063: the signal fell about 9 dB when the power really dropped to 10 dBm (applied with a reboot), but did not move at the earlier '14 dBm' command, and its jump on 29 Nov evening happened at a constant 20 dBm, so it was a physical change, not the power. Also see 6a4b's week at 0 dBm and 695a's route-cost (rank) jump on 1 Dec while its signal stayed the same."
           table={{ cols: [['t', 'Hour'], ['tx', 'TX dBm'], ['rsl', 'RSL dBm'], ['pdr', 'Delivery %'], ['rank', 'Rank'], ['hops', 'Hops']], rows: tl }}>
