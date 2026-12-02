@@ -4,6 +4,7 @@ Slides and supporting material for the project.
 
 | File | Content |
 |---|---|
+| `Illuminati_End_Evaluation.pptx` | Final presentation (End-evaluation) |
 | `Mid Eval.pdf` | Mid-evaluation presentation |
 | `Mid Eval - Software Slides.pptx`, `SOFTWARE_MID.pdf` | Software part of the mid evaluation |
 | `Progress Update 03-09-2026.pdf`, `Progress Update 17-09-2026.pdf` | Progress updates |
