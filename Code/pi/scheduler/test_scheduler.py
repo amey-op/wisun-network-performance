@@ -146,7 +146,7 @@ class ScheduleTests(unittest.TestCase):
             start = stamp("2026-11-29T19:00:00")
             data = load_window(path, start, start + 60, None)
             with redirect_stdout(io.StringIO()) as output:
-                compare(data, start, start + 60, NODES[0])
+                compare(data, start, start + 60, NODES[0], config=self.config)
             self.assertEqual(output.getvalue().count("1 uploads"), 2)
 
 

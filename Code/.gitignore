@@ -3,7 +3,8 @@
 venv/
 __pycache__/
 *.pyc
-*.pkl                       # trained model: rebuild with the command in setup.md
+# Trained model. Rebuild it using the command in INSTALL.md.
+*.pkl
 
 # Node
 node_modules/

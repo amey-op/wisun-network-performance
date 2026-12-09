@@ -1,16 +1,16 @@
 # Performance Analysis of Wi-SUN Networks
 
-### Team Details
-- Team Number: 32
-- Team Name: ILLUMINATI
-- Course/Module: esw
+Team 32 (Illuminati) measured how transmit power, distance, and line of sight affect a Wi-SUN FAN 1.1 mesh on the IIIT Hyderabad campus. A Raspberry Pi border router collected link data, ThingSpeak carried telemetry and commands, and a React dashboard brought together the field results, power profiles, and a TX-power recommendation model.
 
-**Where to look:** this file explains what the project is, what is implemented and where everything lives.
-Installation and running are in [`INSTALL.md`](INSTALL.md).
+This repository preserves the work and commit history of Team 32's [original course submission](https://github.com/ESW-M26/esw-m26-32_illuminati).
 
-**Final Submission Video Link:** https://drive.google.com/file/d/1bft7GYXYXQvf_B9uLTKsErCvH4MOOKwb/view?usp=sharing
-
----
+| Start here | What you'll find |
+|---|---|
+| [Final presentation](Presentation/Illuminati_End_Evaluation.pptx) | System design, experiments, and results |
+| [Dashboard screenshots and deployment photos](Demos/README.md) | Dashboard views and the field setup |
+| [Final demo video](https://drive.google.com/file/d/1bft7GYXYXQvf_B9uLTKsErCvH4MOOKwb/view?usp=sharing) | Team submission video |
+| [Run the dashboard offline](INSTALL.md#2-run-the-dashboard) | Explore the field results using the included data, without a Pi or ThingSpeak account |
+| [Dataset guide](Resources/datasets/README.md) | Telemetry, test points, and data columns |
 
 ## 1. Problem Statement
 Wi-SUN field networks usually run at a fixed, guessed transmit (TX) power. A high TX power extends range but costs
@@ -221,16 +221,6 @@ at NLOS places is hard to predict for every model (about 15 points of error). Th
 | [`Resources/datasets/test_runs/ORGANISED/COVERAGE.md`](Resources/datasets/test_runs/ORGANISED/COVERAGE.md) | Link data and power captures for every point and power |
 | [`Resources/power_analysis/POWER_ANALYSIS.md`](Resources/power_analysis/POWER_ANALYSIS.md) | Power profile analysis |
 | [`Resources/analysis/ANALYSIS_PARAMETERS_AND_RANGES.md`](Resources/analysis/ANALYSIS_PARAMETERS_AND_RANGES.md) | Parameters and good/bad ranges used in the analysis |
-
-**Quick start** (full steps in [`INSTALL.md`](INSTALL.md)):
-
-```bash
-cd Code/backend
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -c "import knowledge; print(knowledge.retrain(force=True))"   # trains the AI model
-cd ../frontend && cp .env.example .env && npm install && npm run build         # Google Maps key in .env (map only)
-cd ../backend && .venv/bin/python api.py                                         # open http://localhost:8000/
-```
 
 ## 8. AI Usage Declaration
 An AI assistant was used to write the dashboard software in `Code/`: the FastAPI backend and the React frontend.

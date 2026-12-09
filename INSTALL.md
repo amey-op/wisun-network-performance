@@ -7,7 +7,7 @@ There are four ways to run it:
 
 | Mode | Where | What you need |
 |---|---|---|
-| **A. Dashboard + data only** (review, analysis) | Any computer | Python 3.10+, Node.js 18+ (22 tested) and npm |
+| **A. Dashboard + data only** (review, analysis) | Any computer | Python 3.10+, Node.js 20.19+ on the 20.x line or 22.12+, and npm |
 | **B. Remote dashboard** (how the project ran) | Laptop, border router on a Raspberry Pi elsewhere | A + ThingSpeak channel IDs and keys in `Code/backend/thingspeak.env` |
 | **C. Border router + collector** | Raspberry Pi 5 / Linux machine with the RCP on USB | `cpcd` + `wsbrd` from Silicon Labs, nodes running *Wi-SUN Node Monitoring* |
 | **D. Upload scheduler** (optional, on the Pi) | The same Pi | C compiler (`make`), mode C running |
@@ -17,8 +17,8 @@ Dependencies are not in the repository; install them with the commands below.
 ## 1. Install (all modes)
 
 ```bash
-git clone git@github.com:ESW-M26/esw-m26-32_illuminati.git
-cd esw-m26-32_illuminati/Code
+git clone https://github.com/amey-op/wisun-network-performance.git
+cd wisun-network-performance/Code
 
 # Python backend
 cd backend
@@ -30,22 +30,23 @@ python3 -m venv .venv
 
 # Frontend
 cd ../frontend
-cp .env.example .env            # put a Google Maps JavaScript API key in .env (only the map needs it)
-npm install
+npm ci
 npm run build                   # creates frontend/dist, which the backend serves
 ```
 
 ## 2. Run the dashboard
 
-**A. Dashboard only (no hardware)**
+**A. Dashboard with the included data**
 
 ```bash
 cd Code/backend
-.venv/bin/python api.py
+.venv/bin/python -m uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://localhost:8000/. The Field Analysis page, AI Optimizer, campus map (test points,
-distances, LOS/NLOS) and the guide work from the stored data. The live panels stay empty.
+Open http://localhost:8000/. Use **Field Analysis** to browse measured link and power results, then try
+**AI Optimizer** with the recorded distances and LOS/NLOS conditions. Live panels require a telemetry source.
+To enable the campus basemap, copy `Code/frontend/.env.example` to `Code/frontend/.env`, set
+`VITE_GOOGLE_MAPS_API_KEY` to your own browser-restricted Google Maps JavaScript key, then rebuild the frontend.
 
 **B. Remote dashboard (live data through ThingSpeak)**
 
@@ -122,7 +123,7 @@ wisun sched on              # switch the collector over to the scheduler
 wisun roles                 # check
 ```
 
-Without it, the collector uses the original uploader. `wisun sched off` goes back to it.
+The sample policy starts in mixed mode with a 2:1 testing-to-normal split. All nodes enter the normal queue until you assign a role. Without the scheduler, the collector uses the original uploader. `wisun sched off` goes back to it.
 
 ## 5. Rebuild the training data and retrain
 
